@@ -391,6 +391,97 @@ function TakenCoursesEditor({
   );
 }
 
+function PlannedCoursesEditor({
+  completed, planned, eligibility, onSave, onCancel,
+}: {
+  completed: string[];
+  planned: string[];
+  eligibility: Record<string, PrerequisiteStatus>;
+  onSave: (codes: string[]) => void;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState(new Set<string>());
+  const [filter, setFilter] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const modal = dialog.current!;
+    modal.showModal();
+    return () => modal.close();
+  }, []);
+  const terms = filter.trim().toLowerCase().split(/\s+/);
+  const matches = COURSE_LIST.filter((course) => {
+    const label = `${course.code} ${course.title}`.toLowerCase();
+    return terms.every((term) => label.includes(term));
+  });
+  const yearLevel = (course: Course) => Math.max(100, course.level);
+  const levels = [...new Set(matches.map(yearLevel))].sort((a, b) => a - b);
+
+  return (
+    <dialog ref={dialog} className="taken-dialog planned-editor" aria-labelledby="planned-editor-title"
+      onCancel={(event) => { event.preventDefault(); onCancel(); }}>
+      <div className="taken-dialog-heading">
+        <h2 id="planned-editor-title">Add planned courses</h2>
+        <button aria-label="Close planned courses checklist" onClick={onCancel}><Icon name="x" /></button>
+      </div>
+      <input className="taken-filter" autoFocus placeholder="Search by course code or title"
+        aria-label="Search planned courses checklist" value={filter}
+        onChange={(event) => setFilter(event.target.value)} />
+      <div className="taken-checklist">
+        {levels.map((level) => (
+          <section key={level}>
+            <h3>{level}-level</h3>
+            {matches.filter((course) => yearLevel(course) === level)
+              .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }))
+              .map(({ code, title }) => {
+                const taken = completed.includes(code);
+                const added = planned.includes(code);
+                const state = eligibility[code].state;
+                const prerequisite = state === "satisfied" ? "Prerequisites satisfied"
+                  : state === "with-plan" ? "Satisfied with planned courses" : "Missing prerequisites";
+                return (
+                  <label className="taken-checklist-row" key={code}>
+                    <input type="checkbox" checked={taken || added || draft.has(code)} disabled={taken || added}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setDraft((old) => {
+                          const next = new Set(old);
+                          if (checked) next.add(code);
+                          else next.delete(code);
+                          return next;
+                        });
+                      }} />
+                    <strong><CourseCode code={code} /></strong>
+                    <span>{title}</span>
+                    <span className={`planned-editor-status planned-readiness ${state}`}>
+                      {taken && "Completed · "}{added && "Already planned · "}{prerequisite}
+                    </span>
+                  </label>
+                );
+              })}
+          </section>
+        ))}
+        {!matches.length && <p className="taken-no-results">No matching courses.</p>}
+      </div>
+      <footer className="taken-actions">
+        <span aria-live="polite">{draft.size} selected</span>
+        <button onClick={onCancel}>Cancel</button>
+        <button className="taken-save" disabled={!draft.size} onClick={() => onSave([...draft])}>
+          Add Selected Courses
+        </button>
+      </footer>
+    </dialog>
+  );
+}
+
+function AddPlannedButton({ onClick, tourTarget }: { onClick: () => void; tourTarget?: boolean }) {
+  return (
+    <button className="taken-add add-planned" type="button" aria-label="Add planned courses"
+      title="Add planned courses" data-tour={tourTarget ? "planned-add" : undefined} onClick={onClick}>
+      <Icon name="plus" size={15} />
+    </button>
+  );
+}
+
 function AppHeader({
   view,
   onViewChange,
@@ -836,6 +927,7 @@ function SearchCompare({
   eligibility,
   status,
   onSelectCourse,
+  onAddPlanned,
 }: {
   planned: string[];
   completed: string[];
@@ -844,6 +936,7 @@ function SearchCompare({
   eligibility: Record<string, PrerequisiteStatus>;
   status: (code: string) => string;
   onSelectCourse: (code: string) => void;
+  onAddPlanned: () => void;
 }) {
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<string[]>([]);
@@ -1038,7 +1131,10 @@ function SearchCompare({
           </button>
         </section>
         <section className="sc-panel sc-planned" data-tour="search-planned">
-          <h2>Courses Planned</h2>
+          <div className="sc-planned-heading">
+            <h2>Courses Planned</h2>
+            <AddPlannedButton onClick={onAddPlanned} />
+          </div>
           <PlannedCourseList planned={planned} completed={completed} onRemove={removePlan} onSelect={onSelectCourse} eligibility={eligibility} />
         </section>
       </div>
@@ -1188,6 +1284,7 @@ function App() {
   }, [selected]);
   const [hoveredCourse, setHoveredCourse] = useState<string | null>(null);
   const [takenEditorOpen, setTakenEditorOpen] = useState(false);
+  const [plannedEditorOpen, setPlannedEditorOpen] = useState(false);
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const drag = useRef<{ x: number; y: number; px: number; py: number; moved: boolean; hadPopup: boolean } | null>(null);
@@ -2004,7 +2101,10 @@ function App() {
               </span>
               <h3>Courses planned</h3>
             </div>
-            <span>{planned.length}</span>
+            <div className="taken-heading-actions">
+              <span>{planned.length}</span>
+              <AddPlannedButton tourTarget onClick={() => setPlannedEditorOpen(true)} />
+            </div>
           </div>
           <PlannedCourseList
             planned={planned}
@@ -2015,6 +2115,14 @@ function App() {
           />
         </section>
       </aside>
+      {plannedEditorOpen && (
+        <PlannedCoursesEditor completed={completed} planned={planned} eligibility={eligibility}
+          onCancel={() => setPlannedEditorOpen(false)}
+          onSave={(codes) => {
+            setPlanned((items) => [...new Set([...items, ...codes.filter((code) => !completed.includes(code))])]);
+            setPlannedEditorOpen(false);
+          }} />
+      )}
       {takenEditorOpen && (
         <TakenCoursesEditor
           completed={completed}
@@ -2028,6 +2136,7 @@ function App() {
       )}
       <div className="search-view-content" hidden={view !== "search"}>
         <SearchCompare
+          onAddPlanned={() => setPlannedEditorOpen(true)}
           planned={planned}
           completed={completed}
           eligibility={eligibility}

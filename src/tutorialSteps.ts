@@ -55,10 +55,10 @@ export const tourSteps = [
       "Add courses you have already completed. Plan4U uses this information to evaluate prerequisites and calculate your degree progress.",
   },
   {
-    target: "planned",
+    target: "planned-add",
     title: "Build Your Course Plan",
     description:
-      "Keep track of courses you want to take. Plan4U shows whether their prerequisites are satisfied, depend on other planned courses, or are still missing.",
+      "Use the plus button beside Courses Planned in either view to search for and add several courses at once. You can plan a course before meeting its prerequisites.",
   },
   {
     target: "progress",

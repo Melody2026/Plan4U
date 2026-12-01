@@ -2445,3 +2445,22 @@ i.available {
   margin-top: 4px;
   font-size: 12px;
 }
+
+.sc-planned-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.add-planned { flex-shrink: 0; cursor: pointer; }
+.add-planned:hover { background: #263d58; border-color: #8bbcff; }
+.add-planned:focus-visible { outline: 2px solid #b9d8ff; outline-offset: 2px; }
+.planned-editor { height: min(600px, 88vh); }
+.planned-editor .taken-checklist-row > span:not(.planned-editor-status) { flex: 1; }
+.planned-editor .planned-editor-status { text-align: right; }
+.planned-editor .planned-editor-status.satisfied { color: #86efac; }
+.planned-editor .planned-editor-status.with-plan { color: #d8b4fe; }
+.planned-editor .planned-editor-status.incomplete { color: #ffbf8a; }
+.planned-editor .taken-checklist-row input { accent-color: var(--primary-accent, #285fae); }
+.planned-editor .taken-save:disabled { background: #26364a; color: #e8e6e3; }
