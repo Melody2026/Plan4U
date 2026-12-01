@@ -2372,3 +2372,25 @@
   outline: 2px solid #a9c8ff;
   outline-offset: 2px;
 }
+.tour-panel-step {
+  display: flex;
+  flex-direction: column;
+  height: min(196px, calc(100% - 24px));
+  overflow: hidden;
+}
+
+.tour-copy {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.tour-panel-step .tour-actions {
+  flex: none;
+}
+
+.tour-panel .tour-note {
+  margin-top: 4px;
+  font-size: 12px;
+}

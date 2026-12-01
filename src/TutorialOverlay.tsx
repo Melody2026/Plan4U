@@ -1,21 +1,23 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
 
-import { tourSteps } from "./tutorialSteps";
+import { searchTourStart, tourSteps } from "./tutorialSteps";
 
 type Box = { left: number; top: number; right: number; bottom: number };
 type Point = { x: number; y: number };
+type Hole = Box & { round: boolean };
 type Placement = {
-  holes: (Box & { round: boolean })[];
+  holes: Hole[];
   left: number;
   top: number;
-  maxHeight: number;
   arrow: { from: Point; to: Point };
 };
-
-export type TutorialScreen = "welcome" | "complete" | number;
+type View = "constellation" | "search";
+type Screen = "welcome" | "complete" | number;
+type Step = (typeof tourSteps)[number];
 
 const margin = 12;
-const gap = 38;
+const gap = 24;
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
 const midpoint = (box: Box) => ({
   x: (box.left + box.right) / 2,
@@ -24,14 +26,20 @@ const midpoint = (box: Box) => ({
 const overlap = (a: Box, b: Box) =>
   Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) *
   Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+const clips = /^(auto|scroll|hidden|clip|overlay)$/;
+const geometryProperty =
+  /^(transform|translate|scale|rotate|left|top|right|bottom|inset.*|width|height|margin.*|padding.*)$/;
 
-function visibleBounds(element: HTMLElement, width: number, height: number) {
+function getHole(element: HTMLElement, viewport: Box): Hole | null {
   const bounds = element.getBoundingClientRect();
+  if (!bounds.width || !bounds.height || getComputedStyle(element).visibility !== "visible") {
+    return null;
+  }
   const box = {
-    left: Math.max(0, bounds.left - 3),
-    top: Math.max(0, bounds.top - 3),
-    right: Math.min(width, bounds.right + 3),
-    bottom: Math.min(height, bounds.bottom + 3),
+    left: Math.max(viewport.left, Math.floor(bounds.left - 3)),
+    top: Math.max(viewport.top, Math.floor(bounds.top - 3)),
+    right: Math.min(viewport.right, Math.ceil(bounds.right + 3)),
+    bottom: Math.min(viewport.bottom, Math.ceil(bounds.bottom + 3)),
   };
   for (
     let parent = element.parentElement;
@@ -39,216 +47,265 @@ function visibleBounds(element: HTMLElement, width: number, height: number) {
     parent = parent.parentElement
   ) {
     const { overflowX, overflowY } = getComputedStyle(parent);
+    if (!clips.test(overflowX) && !clips.test(overflowY)) continue;
     const rect = parent.getBoundingClientRect();
-    if (/auto|scroll|hidden|clip/.test(overflowX)) {
-      box.left = Math.max(box.left, rect.left + parent.clientLeft);
-      box.right = Math.min(box.right, rect.left + parent.clientLeft + parent.clientWidth);
+    if (clips.test(overflowX)) {
+      box.left = Math.max(box.left, Math.ceil(rect.left + parent.clientLeft));
+      box.right = Math.min(
+        box.right,
+        Math.floor(rect.left + parent.clientLeft + parent.clientWidth),
+      );
     }
-    if (/auto|scroll|hidden|clip/.test(overflowY)) {
-      box.top = Math.max(box.top, rect.top + parent.clientTop);
-      box.bottom = Math.min(box.bottom, rect.top + parent.clientTop + parent.clientHeight);
+    if (clips.test(overflowY)) {
+      box.top = Math.max(box.top, Math.ceil(rect.top + parent.clientTop));
+      box.bottom = Math.min(
+        box.bottom,
+        Math.floor(rect.top + parent.clientTop + parent.clientHeight),
+      );
     }
   }
-  return box.right > box.left && box.bottom > box.top ? box : null;
+  if (box.right <= box.left || box.bottom <= box.top) return null;
+  return {
+    ...box,
+    round:
+      element.classList.contains("course-node") &&
+      box.left <= bounds.left &&
+      box.right >= bounds.right &&
+      box.top <= bounds.top &&
+      box.bottom >= bounds.bottom,
+  };
 }
 
 function place(
-  holes: Placement["holes"],
-  panel: HTMLElement,
-  width: number,
-  height: number,
+  holes: Hole[],
+  panel: { width: number; height: number },
+  viewport: Box,
   obstacles: Box[],
-): Placement {
-  const panelWidth = panel.offsetWidth;
-  const desiredHeight = panel.scrollHeight + panel.offsetHeight - panel.clientHeight;
-  const availableHeight = height - 2 * margin;
-  const candidates = holes.flatMap((hole, index) => {
-    const center = midpoint(hole);
-    return (["right", "left", "bottom", "top"] as const).map((side) => {
-      const maxHeight = Math.max(
-        0,
-        Math.min(
-          availableHeight,
-          side === "bottom"
-            ? height - margin - hole.bottom - gap
-            : side === "top"
-              ? hole.top - margin - gap
-              : availableHeight,
-        ),
-      );
-      const panelHeight = Math.min(
-        desiredHeight,
-        Math.max(Math.min(110, availableHeight), maxHeight),
-      );
-      const left = clamp(
-        side === "right"
-          ? hole.right + gap
-          : side === "left"
-            ? hole.left - gap - panelWidth
-            : center.x - panelWidth / 2,
-        margin,
-        width - margin - panelWidth,
-      );
-      const top = clamp(
-        side === "bottom"
-          ? hole.bottom + gap
-          : side === "top"
-            ? hole.top - gap - panelHeight
-            : center.y - panelHeight / 2,
-        margin,
-        height - margin - panelHeight,
-      );
-      const box = { left, top, right: left + panelWidth, bottom: top + panelHeight };
-      const horizontal = side === "right" || side === "left";
-      const from = horizontal
-        ? {
-            x: side === "right" ? box.left : box.right,
-            y: clamp(center.y, box.top + 8, box.bottom - 8),
-          }
-        : {
-            x: clamp(center.x, box.left + 8, box.right - 8),
-            y: side === "bottom" ? box.top : box.bottom,
-          };
-      const to = horizontal
-        ? { x: side === "right" ? hole.right + 2 : hole.left - 2, y: center.y }
-        : { x: center.x, y: side === "bottom" ? hole.bottom + 2 : hole.top - 2 };
-      const distance = horizontal
-        ? (from.x - to.x) * (side === "right" ? 1 : -1)
-        : (from.y - to.y) * (side === "bottom" ? 1 : -1);
-      const score =
-        holes.reduce((sum, item) => sum + 6 * overlap(box, item), 0) +
-        obstacles.reduce((sum, item) => sum + overlap(box, item) * 0.15, 0) +
-        (Math.min(desiredHeight, availableHeight) - panelHeight) * panelWidth * 0.25 +
-        (distance < 10 ? 5000 : distance) +
-        index;
-      return { left, top, maxHeight: panelHeight, arrow: { from, to }, score };
-    });
-  });
+): Placement | null {
+  const maxLeft = viewport.right - margin - panel.width;
+  const maxTop = viewport.bottom - margin - panel.height;
+  if (maxLeft < margin || maxTop < margin) return null;
+  const xs = new Set([margin, maxLeft]);
+  const ys = new Set([margin, maxTop]);
+  for (const box of [...holes, ...obstacles]) {
+    const center = midpoint(box);
+    for (const x of [box.left - panel.width - gap, box.right + gap, center.x - panel.width / 2]) {
+      xs.add(clamp(Math.round(x), margin, maxLeft));
+    }
+    for (const y of [box.top - panel.height - gap, box.bottom + gap, center.y - panel.height / 2]) {
+      ys.add(clamp(Math.round(y), margin, maxTop));
+    }
+  }
+  const candidates = Array.from(xs).flatMap((left) =>
+    Array.from(ys).flatMap((top) => {
+      const box = { left, top, right: left + panel.width, bottom: top + panel.height };
+      if (holes.some((hole) => overlap(box, hole))) return [];
+      const obscured = obstacles.reduce((sum, obstacle) => sum + overlap(box, obstacle), 0);
+      return holes.flatMap((hole) => {
+        const center = midpoint(hole);
+        const from = {
+          x: clamp(center.x, box.left, box.right),
+          y: clamp(center.y, box.top, box.bottom),
+        };
+        const x = from.x - center.x;
+        const y = from.y - center.y;
+        const rx = (hole.right - hole.left) / 2;
+        const ry = (hole.bottom - hole.top) / 2;
+        const scale = hole.round
+          ? 1 / Math.hypot(x / rx, y / ry)
+          : 1 / Math.max(Math.abs(x / rx), Math.abs(y / ry));
+        const to = { x: center.x + x * scale, y: center.y + y * scale };
+        const distance = Math.hypot(from.x - to.x, from.y - to.y);
+        if (distance < 10) return [];
+        return [{ left, top, arrow: { from, to }, score: distance + obscured / 350 }];
+      });
+    }),
+  );
   candidates.sort((a, b) => a.score - b.score);
-  return { holes, ...candidates[0] };
+  return candidates.length ? { holes, ...candidates[0] } : null;
 }
 
-export function TutorialOverlay({
-  screen,
-  onStep,
-  onDismiss,
-}: {
-  screen: TutorialScreen;
-  onStep: (screen: TutorialScreen) => void;
-  onDismiss: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const panel = useRef<HTMLElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const last = tourSteps.length - 1;
-  const step = typeof screen === "number" ? tourSteps[screen] : undefined;
-  const [measured, setMeasured] = useState<{ screen: TutorialScreen; placement: Placement } | null>(
-    null,
-  );
-  const placement = measured?.screen === screen ? measured.placement : undefined;
-
-  useLayoutEffect(() => {
-    const modal = dialog.current!;
-    modal.showModal();
-    return () => modal.close();
-  }, []);
+function useSpotlight(
+  step: Step | undefined,
+  panel: RefObject<HTMLElement | null>,
+  revealResult: (element: HTMLElement) => void,
+) {
+  const [placement, setPlacement] = useState<Placement | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
 
   useLayoutEffect(() => {
     if (!step) return;
-    const content = panel.current!;
-    let frame = 0;
-    let settleUntil = 0;
-    let scrolled = false;
-    let previous = "";
-    const targetSelector =
+    const app = document.querySelector<HTMLElement>(".app-shell");
+    const content = panel.current;
+    if (!app || !content) return;
+
+    const selector =
       step.target === "neighborhood"
         ? '[data-tour="center"], [data-tour="neighbor"]'
         : `[data-tour="${step.target}"]`;
-    const obstacleSelector =
-      '[data-tour="progress"], [data-tour="toolbar"], [data-tour="legend"], [data-tour="planned"], [data-tour="search-filters"], [data-tour="compare"], .topbar';
-    const observer = new ResizeObserver(() => schedule());
+    const collectMultiple = step.target === "neighborhood" || step.target === "search-filters";
+    const resultStep = ["result", "course-code", "add-plan"].includes(step.target);
+    const obstaclesSelector =
+      ".topbar, .map-label, .progress-card, .map-toolbar, .legend, .sidebar-header, .sc-compare";
+    let frame = 0;
+    let fallback = 0;
+    let sampled: string | undefined;
+    let displayed: string | undefined;
+    let scrolled = false;
     const observed = new Set<Element>();
-    const schedule = (until = performance.now()) => {
-      settleUntil = Math.max(settleUntil, until);
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(measure);
-    };
-    const measure = () => {
-      const width = dialog.current!.clientWidth;
-      const height = dialog.current!.clientHeight;
-      const targets = [...document.querySelectorAll<HTMLElement>(targetSelector)].filter(
-        (element) => {
-          const rect = element.getBoundingClientRect();
-          return rect.width && rect.height && getComputedStyle(element).visibility === "visible";
-        },
-      );
-      const selected = ["neighborhood", "search-filters"].includes(step.target)
-        ? targets
-        : step.target === "neighbor"
-          ? targets.filter((element) => visibleBounds(element, width, height)).slice(0, 1)
-          : targets.slice(0, 1);
-      const obstacles = [...document.querySelectorAll<HTMLElement>(obstacleSelector)].filter(
-        (element) => getComputedStyle(element).visibility === "visible",
-      );
-      for (const element of [...selected, ...obstacles]) {
-        if (observed.has(element)) continue;
-        observed.add(element);
-        observer.observe(element);
+    const resize = new ResizeObserver(() => schedule());
+    const mutation = new MutationObserver(() => schedule());
+
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(measure);
+    }
+
+    function clearPlacement() {
+      sampled = undefined;
+      if (displayed !== undefined) {
+        displayed = undefined;
+        setPlacement(null);
       }
-      if (
-        !scrolled &&
-        selected.length &&
-        !["neighborhood", "neighbor", "center"].includes(step.target)
-      ) {
-        selected[0].scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
-        scrolled = true;
+    }
+
+    function waitForTarget() {
+      clearPlacement();
+      if (!fallback) {
+        fallback = window.setTimeout(() => setUnavailable(true), 250);
       }
-      const holes = selected.flatMap((element) => {
-        const bounds = visibleBounds(element, width, height);
-        return bounds ? [{ ...bounds, round: element.classList.contains("course-node") }] : [];
-      });
-      if (holes.length) {
-        const next = place(
-          holes,
-          content,
-          width,
-          height,
-          obstacles.map((element) => element.getBoundingClientRect()),
-        );
-        const key = JSON.stringify(next);
-        if (key !== previous) {
-          previous = key;
-          setMeasured({ screen, placement: next });
+    }
+
+    function measure() {
+      frame = 0;
+      const targets = Array.from(app!.querySelectorAll<HTMLElement>(selector));
+      for (const target of targets) {
+        for (
+          let element: Element | null = target;
+          element && !observed.has(element);
+          element = element.parentElement
+        ) {
+          observed.add(element);
+          resize.observe(element);
         }
-      } else if (previous) {
-        previous = "";
-        setMeasured(null);
       }
-      if (!targets.length || performance.now() < settleUntil) schedule();
+      const moving = [...observed].some((element) =>
+        element
+          .getAnimations()
+          .some(
+            (animation) =>
+              "transitionProperty" in animation &&
+              geometryProperty.test(String(animation.transitionProperty)) &&
+              (animation.pending || animation.playState === "running"),
+          ),
+      );
+      if (moving) {
+        clearPlacement();
+        window.clearTimeout(fallback);
+        fallback = 0;
+        setUnavailable(false);
+        return;
+      }
+
+      if (resultStep && !scrolled && targets[0]?.getClientRects().length) {
+        scrolled = true;
+        revealResult(targets[0]);
+      }
+
+      const viewport = {
+        left: 0,
+        top: 0,
+        right: document.documentElement.clientWidth,
+        bottom: document.documentElement.clientHeight,
+      };
+      const visible = targets.flatMap((element) => getHole(element, viewport) ?? []);
+      const holes = collectMultiple ? visible : visible.slice(0, 1);
+      if (!holes.length) {
+        waitForTarget();
+        return;
+      }
+
+      const size = { width: content!.offsetWidth, height: content!.offsetHeight };
+      const obstacles = [...app!.querySelectorAll<HTMLElement>(obstaclesSelector)].flatMap(
+        (element) => getHole(element, viewport) ?? [],
+      );
+      const geometry = JSON.stringify([holes, size, viewport, obstacles]);
+      if (geometry === displayed) return;
+      // Confirm the layout on the next frame before showing a new spotlight.
+      if (geometry !== sampled) {
+        sampled = geometry;
+        schedule();
+        return;
+      }
+
+      const next = place(holes, size, viewport, obstacles);
+      if (!next) {
+        waitForTarget();
+        return;
+      }
+      window.clearTimeout(fallback);
+      fallback = 0;
+      displayed = geometry;
+      setUnavailable(false);
+      setPlacement(next);
+    }
+
+    const transition = (event: TransitionEvent) => {
+      if (
+        event.target instanceof Element &&
+        observed.has(event.target) &&
+        geometryProperty.test(event.propertyName)
+      )
+        schedule();
     };
-    const update = () => schedule(performance.now() + 350);
-    observer.observe(content);
-    update();
-    window.addEventListener("resize", update);
-    window.addEventListener("scroll", update, true);
-    document.addEventListener("transitionrun", update);
+    resize.observe(app);
+    resize.observe(content);
+    mutation.observe(app, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["hidden"],
+    });
+    window.addEventListener("resize", schedule);
+    app.addEventListener("scroll", schedule, true);
+    app.addEventListener("transitionrun", transition);
+    app.addEventListener("transitionend", transition);
+    app.addEventListener("transitioncancel", transition);
+    schedule();
     return () => {
       cancelAnimationFrame(frame);
-      observer.disconnect();
-      window.removeEventListener("resize", update);
-      window.removeEventListener("scroll", update, true);
-      document.removeEventListener("transitionrun", update);
+      window.clearTimeout(fallback);
+      resize.disconnect();
+      mutation.disconnect();
+      window.removeEventListener("resize", schedule);
+      app.removeEventListener("scroll", schedule, true);
+      app.removeEventListener("transitionrun", transition);
+      app.removeEventListener("transitionend", transition);
+      app.removeEventListener("transitioncancel", transition);
     };
-  }, [screen, step]);
+  }, [step, panel, revealResult]);
 
-  const ready = !step || Boolean(placement);
-  useLayoutEffect(() => {
-    if (ready) heading.current?.focus({ preventScroll: true });
-    else dialog.current?.focus({ preventScroll: true });
-  }, [screen, ready]);
+  return { placement, unavailable };
+}
 
-  const next = () =>
-    onStep(typeof screen === "number" ? (screen === last ? "complete" : screen + 1) : 0);
+function ScreenContent({
+  screen,
+  onStep,
+  onDismiss,
+  revealResult,
+}: {
+  screen: Screen;
+  onStep: (screen: Screen) => void;
+  onDismiss: () => void;
+  revealResult: (element: HTMLElement) => void;
+}) {
+  const panel = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const numbered = typeof screen === "number";
+  const step = numbered ? tourSteps[screen] : undefined;
+  const { placement, unavailable } = useSpotlight(step, panel, revealResult);
+  const ready = !step || Boolean(placement) || unavailable;
+  const last = tourSteps.length - 1;
+  const next = () => onStep(numbered ? (screen === last ? "complete" : screen + 1) : 0);
   const title =
     step?.title ?? (screen === "welcome" ? "Welcome to Plan4U!" : "You're ready to explore!");
   const description =
@@ -257,41 +314,27 @@ export function TutorialOverlay({
       ? "Explore your degree, discover courses, and build your academic plan. Let's take a quick tour to help you get started."
       : "Start discovering courses, building your academic plan, and finding your own path through your degree.");
 
+  useLayoutEffect(() => {
+    if (ready) heading.current?.focus({ preventScroll: true });
+    else panel.current?.closest("dialog")?.focus({ preventScroll: true });
+  }, [ready]);
+
   return (
-    <dialog
-      className="tour-dialog"
-      ref={dialog}
-      aria-labelledby={ready ? "tour-title" : undefined}
-      aria-label={ready ? undefined : "Plan4U tutorial"}
-      aria-describedby={ready ? "tour-description" : undefined}
-      onCancel={(event) => {
-        event.preventDefault();
-        onDismiss();
-      }}
-      onKeyDown={(event) => {
-        if (typeof screen !== "number" || !ready || event.altKey || event.ctrlKey || event.metaKey)
-          return;
-        if (event.key === "ArrowRight") {
-          event.preventDefault();
-          next();
-        } else if (event.key === "ArrowLeft" && screen > 0) {
-          event.preventDefault();
-          onStep(screen - 1);
-        }
-      }}
-    >
+    <>
       <svg className="tour-shade" aria-hidden="true">
         <defs>
-          <mask id="plan4u-tour-mask">
+          <mask id="plan4u-tour-mask" maskUnits="userSpaceOnUse">
             <rect width="100%" height="100%" fill="white" />
             {placement?.holes.map((hole, index) => (
               <rect
                 key={index}
+                className="tour-cutout"
                 x={hole.left}
                 y={hole.top}
                 width={hole.right - hole.left}
                 height={hole.bottom - hole.top}
-                rx={hole.round ? "50%" : 7}
+                rx={hole.round ? (hole.right - hole.left) / 2 : 4}
+                ry={hole.round ? (hole.bottom - hole.top) / 2 : 4}
                 fill="black"
               />
             ))}
@@ -300,7 +343,7 @@ export function TutorialOverlay({
             id="plan4u-tour-arrow"
             markerWidth="8"
             markerHeight="8"
-            refX="7"
+            refX="8"
             refY="4"
             orient="auto"
             markerUnits="userSpaceOnUse"
@@ -316,7 +359,8 @@ export function TutorialOverlay({
             y={hole.top}
             width={hole.right - hole.left}
             height={hole.bottom - hole.top}
-            rx={hole.round ? "50%" : 7}
+            rx={hole.round ? (hole.right - hole.left) / 2 : 4}
+            ry={hole.round ? (hole.bottom - hole.top) / 2 : 4}
             fill="none"
             stroke="white"
           />
@@ -333,44 +377,47 @@ export function TutorialOverlay({
           />
         )}
       </svg>
-      {!ready && (
-        <div className="tour-panel tour-panel-centered">
-          <p role="status">Locating this tutorial step…</p>
-          <div className="tour-actions">
-            <button className="tour-skip" onClick={onDismiss}>
-              Skip Tutorial
-            </button>
-          </div>
-        </div>
-      )}
       <section
         ref={panel}
-        className={step ? "tour-panel" : "tour-panel tour-panel-centered"}
+        className={`tour-panel ${step ? "tour-panel-step" : ""} ${placement ? "" : "tour-panel-centered"}`}
+        aria-hidden={!ready}
         style={{
           left: placement?.left,
           top: placement?.top,
-          maxHeight: placement?.maxHeight,
           visibility: ready ? "visible" : "hidden",
         }}
+        onKeyDown={(event) => {
+          if (!numbered || event.altKey || event.ctrlKey || event.metaKey) return;
+          if (event.key === "ArrowRight") {
+            event.preventDefault();
+            next();
+          } else if (event.key === "ArrowLeft" && screen > 0) {
+            event.preventDefault();
+            onStep(screen - 1);
+          }
+        }}
       >
-        {typeof screen === "number" && (
-          <p className="tour-count">
-            {screen + 1} of {tourSteps.length}
-          </p>
-        )}
-        <h2 id="tour-title" ref={heading} tabIndex={-1}>
-          {title}
-        </h2>
-        <p id="tour-description">{description}</p>
+        <div className="tour-copy">
+          {numbered && (
+            <p className="tour-count">
+              {screen + 1} of {tourSteps.length}
+            </p>
+          )}
+          <h2 id="tour-title" ref={heading} tabIndex={-1}>
+            {title}
+          </h2>
+          <p>{description}</p>
+          {unavailable && (
+            <p className="tour-note">This control can’t be highlighted in the current view.</p>
+          )}
+        </div>
         <div className="tour-actions">
           {screen !== "complete" && (
             <button className="tour-skip" onClick={onDismiss}>
               {screen === "welcome" ? "Skip for Now" : "Skip Tutorial"}
             </button>
           )}
-          {typeof screen === "number" && screen > 0 && (
-            <button onClick={() => onStep(screen - 1)}>Back</button>
-          )}
+          {numbered && screen > 0 && <button onClick={() => onStep(screen - 1)}>Back</button>}
           <button className="tour-primary" onClick={screen === "complete" ? onDismiss : next}>
             {screen === "welcome"
               ? "Start Tutorial"
@@ -382,6 +429,90 @@ export function TutorialOverlay({
           </button>
         </div>
       </section>
-    </dialog>
+    </>
+  );
+}
+
+export function TutorialOverlay({
+  view,
+  onViewChange,
+  onComplete,
+  onDismiss,
+}: {
+  view: View;
+  onViewChange: (view: View) => void;
+  onComplete: () => void;
+  onDismiss: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const startingView = useRef(view);
+  const resultsScroll = useRef<{ panel: HTMLElement; top: number } | null>(null);
+  const [screen, setScreen] = useState<Screen>("welcome");
+
+  useLayoutEffect(() => {
+    const modal = dialog.current!;
+    modal.showModal();
+    modal.querySelector("h2")?.focus({ preventScroll: true });
+    return () => modal.close();
+  }, []);
+
+  const revealResult = useCallback((target: HTMLElement) => {
+    // Scroll only the results list. Scrolling ancestors can shift the workspace.
+    const panel = target.closest<HTMLElement>(".sc-results");
+    if (!panel) return;
+    const targetBounds = target.getBoundingClientRect();
+    const panelBounds = panel.getBoundingClientRect();
+    const top = targetBounds.top - panelBounds.top + panel.scrollTop;
+    const bottom = top + targetBounds.height;
+    if (top >= panel.scrollTop && bottom <= panel.scrollTop + panel.clientHeight) return;
+    resultsScroll.current ??= { panel, top: panel.scrollTop };
+    panel.scrollTop =
+      top < panel.scrollTop || targetBounds.height >= panel.clientHeight
+        ? top
+        : bottom - panel.clientHeight;
+  }, []);
+
+  const restoreResults = () => {
+    if (resultsScroll.current) {
+      const { panel, top } = resultsScroll.current;
+      panel.scrollTop = top;
+      resultsScroll.current = null;
+    }
+  };
+  const changeStep = (next: Screen) => {
+    const nextView =
+      typeof next === "number" && next >= searchTourStart ? "search" : "constellation";
+    if (nextView !== view) {
+      restoreResults();
+      onViewChange(nextView);
+    }
+    if (next === "complete") onComplete();
+    setScreen(next);
+  };
+  const dismiss = () => {
+    restoreResults();
+    if (screen !== "complete" && view !== startingView.current) onViewChange(startingView.current);
+    onDismiss();
+  };
+
+  return createPortal(
+    <dialog
+      ref={dialog}
+      className="tour-dialog"
+      aria-label="Plan4U tutorial"
+      onCancel={(event) => {
+        event.preventDefault();
+        dismiss();
+      }}
+    >
+      <ScreenContent
+        key={screen}
+        screen={screen}
+        onStep={changeStep}
+        onDismiss={dismiss}
+        revealResult={revealResult}
+      />
+    </dialog>,
+    document.body,
   );
 }

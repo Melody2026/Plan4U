@@ -4,8 +4,8 @@ import { COURSE_LIST, COURSES, type Course } from "./data/courses";
 import { inferCompletedPrerequisites } from "./completedPrerequisites";
 import { simplifyPrerequisites, type PrerequisiteExpression } from "./prerequisiteSimplification.js";
 import { evaluatePrerequisites, evaluateWithPlan, hasUnresolvedChain, type PrerequisiteStatus } from "./prerequisiteEvaluation.js";
-import { TutorialOverlay, type TutorialScreen } from "./TutorialOverlay";
-import { searchTourStart, TOUR_STORAGE_KEY } from "./tutorialSteps";
+import { TutorialOverlay } from "./TutorialOverlay";
+import { TOUR_STORAGE_KEY } from "./tutorialSteps";
 
 function rememberTutorial() {
   try {
@@ -836,7 +836,6 @@ function SearchCompare({
   eligibility,
   status,
   onSelectCourse,
-  touring,
 }: {
   planned: string[];
   completed: string[];
@@ -845,17 +844,14 @@ function SearchCompare({
   eligibility: Record<string, PrerequisiteStatus>;
   status: (code: string) => string;
   onSelectCourse: (code: string) => void;
-  touring: boolean;
 }) {
-  const [searchQuery, setSearch] = useState("");
-  const [selectedFilters, setFilters] = useState<string[]>([]);
+  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState<string[]>([]);
   const [sort, setSort] = useState("relevance");
   const [choices, setChoices] = useState<[string, string]>(["", ""]);
   const [comparison, setComparison] = useState<[string, string] | null>(null);
   const [expandedDescriptions, setExpandedDescriptions] = useState<Set<string>>(new Set());
   const dialog = useRef<HTMLDialogElement>(null);
-  const search = touring ? "" : searchQuery;
-  const filters = touring ? [] : selectedFilters;
   const terms = interestTerms(search);
   const matchesFilter = (course: Course, filter: string) => {
     if (filter.startsWith("CPSC "))
@@ -896,13 +892,12 @@ function SearchCompare({
   const resolveChoice = (value: string) =>
     COURSE_LIST.find((c) => c.code.toLowerCase() === value.trim().toLowerCase());
   const chosen = choices.map(resolveChoice);
-  const exampleCode = touring
-    ? (results.find((course) => !completed.includes(course.code) && !planned.includes(course.code)) ?? results[0])?.code
-    : undefined;
+  const addableExample = results.find((course) => !completed.includes(course.code) && !planned.includes(course.code));
+  const exampleCode = (addableExample ?? results[0])?.code;
   const planButton = (code: string) => (
     <button
       className="sc-plan"
-      data-tour={code === exampleCode ? "add-plan" : undefined}
+      data-tour={code === addableExample?.code ? "add-plan" : undefined}
       disabled={completed.includes(code) || planned.includes(code)}
       onClick={() => addPlan(code)}
     >
@@ -1156,11 +1151,11 @@ function SearchCompare({
 }
 
 function App() {
-  const [tutorial, setTutorial] = useState<TutorialScreen | null>(() => {
+  const [tutorialOpen, setTutorialOpen] = useState(() => {
     try {
-      return localStorage.getItem(TOUR_STORAGE_KEY) ? null : "welcome";
+      return !localStorage.getItem(TOUR_STORAGE_KEY);
     } catch {
-      return "welcome";
+      return true;
     }
   });
   const [view, setView] = useState<"constellation" | "search">("constellation");
@@ -1397,15 +1392,9 @@ function App() {
     }
   };
 
-  const changeTutorial = (screen: TutorialScreen) => {
-    if (screen === "complete") rememberTutorial();
-    if (screen === 0 || screen === "complete") resetConstellation();
-    else if (typeof screen === "number") setView(screen >= searchTourStart ? "search" : "constellation");
-    setTutorial(screen);
-  };
   const dismissTutorial = () => {
     rememberTutorial();
-    setTutorial(null);
+    setTutorialOpen(false);
     requestAnimationFrame(() => {
       document.querySelector<HTMLButtonElement>(".tour-help")?.focus({ preventScroll: true });
     });
@@ -1530,7 +1519,7 @@ function App() {
       <AppHeader
         view={view}
         onReset={resetConstellation}
-        onTutorial={() => setTutorial("welcome")}
+        onTutorial={() => setTutorialOpen(true)}
         onCourseSelect={(code) => {
           focusCourse(code, false);
           setSelected(code);
@@ -2039,7 +2028,6 @@ function App() {
       )}
       <div className="search-view-content" hidden={view !== "search"}>
         <SearchCompare
-          touring={typeof tutorial === "number" && tutorial >= searchTourStart}
           planned={planned}
           completed={completed}
           eligibility={eligibility}
@@ -2058,8 +2046,13 @@ function App() {
           removePlan={(code) => setPlanned((items) => items.filter((item) => item !== code))}
         />
       </div>
-      {tutorial !== null && (
-        <TutorialOverlay screen={tutorial} onStep={changeTutorial} onDismiss={dismissTutorial} />
+      {tutorialOpen && (
+        <TutorialOverlay
+          view={view}
+          onViewChange={setView}
+          onComplete={rememberTutorial}
+          onDismiss={dismissTutorial}
+        />
       )}
     </main>
   );
