@@ -170,6 +170,7 @@
 .taken-checklist-row small {
   margin-left: auto;
   font-size: 9px;
+  color: #75c998;
 }
 .taken-alternatives {
   padding: 10px;
@@ -309,22 +310,22 @@
   min-height: 0;
   min-width: 0;
 }
-:is(.search-compare, .sc-dialog) h1,
-:is(.search-compare, .sc-dialog) h2,
-:is(.search-compare, .sc-dialog) h3 {
+.search-compare h1,
+.search-compare h2,
+.search-compare h3 {
   font-family: "Space Grotesk", sans-serif;
 }
-:is(.search-compare, .sc-dialog) h1 {
+.search-compare h1 {
   font-size: 25px;
   font-weight: 600;
   margin: 3px 0 6px;
 }
-:is(.search-compare, .sc-dialog) h2 {
+.search-compare h2 {
   font-size: 19px;
   font-weight: 600;
   margin: 3px 0 6px;
 }
-:is(.search-compare, .sc-dialog) p {
+.search-compare p {
   color: #8d9bb2;
   font-size: 12px;
   line-height: 1.6;
@@ -545,6 +546,18 @@
   border-radius: 12px;
   padding: 3px 8px;
 }
+.search-compare .completed {
+  color: #50d68b;
+}
+.search-compare .planned {
+  color: #e8bd50;
+}
+.search-compare .satisfied {
+  color: #b28af5;
+}
+.search-compare .available {
+  color: #79aef8;
+}
 .sc-right {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -596,7 +609,7 @@
   opacity: 0.4;
   cursor: default;
 }
-:is(.search-compare, .sc-dialog) .sc-footnote {
+.search-compare .sc-footnote {
   font-size: 10px;
   color: #73859f;
   margin-top: 10px;
@@ -949,10 +962,10 @@
   transition: width 0.4s ease;
 }
 .segments .done {
-  background: var(--status-completed-text);
+  background: #56ce8b;
 }
 .segments .plan {
-  background: var(--status-planned-text);
+  background: #e9bd50;
 }
 .progress-key {
   display: flex;
@@ -973,10 +986,10 @@
   background: #263347;
 }
 .progress-key i.green {
-  background: var(--status-completed-text);
+  background: #56ce8b;
 }
 .progress-key i.yellow {
-  background: var(--status-planned-text);
+  background: #e9bd50;
 }
 .graph-stage {
   position: absolute;
@@ -1171,6 +1184,10 @@
   background: #e9d5ff;
   box-shadow: 0 0 10px rgba(192, 132, 252, 0.75);
 }
+.status-chip.satisfied {
+  color: #c5a5fc;
+  background: rgba(178, 138, 245, 0.12);
+}
 .course-node.layer-0 {
   width: 124px;
   height: 124px;
@@ -1358,16 +1375,16 @@
   box-shadow: 0 0 7px currentColor;
 }
 i.completed {
-  color: var(--status-completed-text);
-  background-color: currentColor;
+  color: #55d28b;
+  background-color: #55d28b;
 }
 i.planned {
-  color: var(--status-planned-text);
-  background-color: currentColor;
+  color: #e6ba4b;
+  background-color: #e6ba4b;
 }
 i.available {
-  color: #8ca5c9;
-  background-color: currentColor;
+  color: #5597ef;
+  background-color: #5597ef;
 }
 .detail-card {
   position: absolute;
@@ -1415,7 +1432,17 @@ i.available {
 .status-chip {
   padding: 4px 7px;
   border-radius: 10px;
+  color: #70aaf6;
+  background: rgba(66, 135, 228, 0.12);
   text-transform: capitalize;
+}
+.status-chip.completed {
+  color: #86efac;
+  background: rgba(80, 210, 139, 0.12);
+}
+.status-chip.planned {
+  color: #fde68a;
+  background: rgba(232, 195, 95, 0.12);
 }
 .detail-card h2 {
   margin: 15px 0 2px;
@@ -1466,7 +1493,12 @@ i.available {
 .missing-course button { border-radius: 6px; cursor: pointer; }
 .missing-course button:hover { background: #203a57; }
 .missing-course strong { color: #fff; margin-right: 5px; }
-.missing-course small { font-size: 11px; }
+.missing-course small { color: #fde68a; font-size: 11px; }
+.missing-course small.requirement-completed, .requirement-state.completed { color: #86efac; }
+.missing-course small.requirement-planned { color: #fde68a; }
+.missing-course small.requirement-alternative { color: #d0cecc; }
+.requirement-state.with-plan { color: #d8b4fe; }
+.requirement-state.incomplete { color: #ffbf8a; }
 .planned-chain-note { display: block; color: #d0cecc; font-size: 11px; line-height: 1.35; }
 .additional-requirements, .requirement-summary { color: #d0cecc; font-size: 11px; line-height: 1.4; }
 .calendar-source {
@@ -1487,11 +1519,11 @@ i.available {
   margin: 11px 0;
   padding: 9px;
   border-radius: 8px;
-  color: #d07171;
+  color: #ffbf8a;
   background: rgba(180, 73, 73, 0.07);
 }
 .eligibility.eligible {
-  color: #c5a5fc;
+  color: #d8b4fe;
   background: rgba(178, 138, 245, 0.09);
 }
 .eligibility-icon {
@@ -1616,12 +1648,12 @@ i.available {
   border-radius: 6px;
 }
 .section-icon.green {
-  color: var(--status-completed-text);
-  background: var(--status-completed-bg);
+  color: #54d28b;
+  background: rgba(84, 210, 139, 0.1);
 }
 .section-icon.yellow {
-  color: var(--status-planned-text);
-  background: var(--status-planned-bg);
+  color: #e6ba4b;
+  background: rgba(230, 186, 75, 0.1);
 }
 .course-list {
   display: flex;
@@ -1689,6 +1721,9 @@ i.available {
 .planned-course-code { text-align: left; }
 .planned-course-code:hover, .planned-readiness button:hover { text-decoration: underline; }
 .planned-readiness { font-size: 11px; line-height: 1.35; font-weight: 400; }
+.planned-readiness.satisfied, .search-compare .planned-readiness.satisfied { color: #8ee6b4; }
+.planned-readiness.with-plan { color: #d8b4fe; }
+.planned-readiness.incomplete { color: #ffbf8a; }
 .planned-readiness button { color: inherit; font: inherit; cursor: pointer; }
 .remove-button {
   display: grid;
@@ -1824,13 +1859,13 @@ i.available {
 .view-tabs button {
   font-size: 14px;
 }
-:is(.search-compare, .sc-dialog) h1 {
+.search-compare h1 {
   font-size: 28px;
 }
-:is(.search-compare, .sc-dialog) h2 {
+.search-compare h2 {
   font-size: 20px;
 }
-:is(.search-compare, .sc-dialog) p {
+.search-compare p {
   color: #a2b0c4;
   font-size: 14px;
   line-height: 1.6;
@@ -1902,7 +1937,7 @@ i.available {
 .sc-compare-button {
   font-size: 14px;
 }
-:is(.search-compare, .sc-dialog) .sc-footnote {
+.search-compare .sc-footnote {
   color: #8fa0b8;
   font-size: 12px;
   line-height: 1.5;
@@ -2084,37 +2119,46 @@ i.available {
 }
 
 /* Color hierarchy: bright content, warm supporting copy, and distinct controls. */
+:root {
+  --text-primary: #ffffff;
+  --text-secondary: #e8e6e3;
+  --text-supporting: #d0cecc;
+  --text-placeholder: #c5cbd5;
+  --primary-accent: #285fae;
+}
+
 .brand-name, .panel-heading h2, .degree-badge, .map-label h1,
 .sidebar-header h2, .section-title h3, .course-link strong,
 .detail-card h2, .detail-card h3, .course-fact > strong,
-:is(.search-compare, .sc-dialog) h1, :is(.search-compare, .sc-dialog) h2, :is(.search-compare, .sc-dialog) h3,
+.search-compare h1, .search-compare h2, .search-compare h3,
 .sc-course-heading h2 > span + span, .sc-comparison-grid h2,
 .sc-comparison-grid h3, .taken-dialog-heading h2,
 .taken-checklist-row strong, .global-course-options button {
-  color: #ffffff;
+  color: var(--text-primary);
 }
 .brand-subtitle, .term-pill, .eyebrow, .panel-heading h2 small,
 .requirement-meta, .requirement-meta span:last-child, .progress-key,
 .map-label p, .legend, .detail-topline, .detail-card > p,
 .prereq-row span, .prereq-row strong, .eligibility small,
 .course-link small, .empty-state, .section-title > span,
-:is(.search-compare, .sc-dialog) p, .sc-results-bar, .sc-choice,
+.search-compare p, .sc-results-bar, .sc-choice,
 .sc-course .sc-description, .search-compare .sc-course-status,
-.sc-course .sc-tags span, .sc-tags span, :is(.search-compare, .sc-dialog) .sc-footnote,
+.sc-course .sc-tags span, .sc-tags span, .search-compare .sc-footnote,
 .sc-empty, .sc-comparison-grid dt, .sc-comparison-grid dd,
 .course-fact > span, .global-course-options small, .global-course-options p,
 .taken-heading-actions, .taken-checklist h3, .taken-checklist-row > span,
 .taken-alternatives, .taken-no-results, .taken-actions > span {
-  color: #e8e6e3;
+  color: var(--text-secondary);
 }
-.course-node strong { color: #ffffff; }
-.course-node strong { color: #cce2fe; font-weight: 500; font-size: 16.8px; }
+.course-node strong { color: var(--text-primary); font-weight: 500; font-size: 16.8px; }
 .course-node.layer-0 strong { font-size: 20.4px; }
 .course-node.layer-2 strong { font-size: 12px; letter-spacing: -0.03em; }
-.course-node.completed strong { color: var(--status-completed-text); }
-.course-node.planned strong { color: var(--status-planned-text); }
-.course-node.satisfied strong { color: #edddff; }
+.course-node.completed strong { color: #d8fae8; }
+.course-node.planned strong { color: #fff2bd; }
+.course-node.satisfied strong { color: #f5e9ff; }
 .course-node {
+  /* Node distance is set inline. Keep the entire course label at full contrast. */
+  opacity: 1 !important;
   width: 99px;
   height: 99px;
   border-color: rgba(120, 179, 255, 0.55);
@@ -2149,17 +2193,33 @@ i.available {
 .taken-filter, .sc-choice input { color: #ffffff; }
 .global-course-search input::placeholder, .sc-search-input input::placeholder,
 .taken-filter::placeholder, .sc-choice input::placeholder {
-  color: #ffffff;
+  color: var(--text-placeholder);
   opacity: 1;
 }
 .global-course-search:focus-within, .sc-search-input:focus-within,
 .taken-filter:focus, .sc-choice input:focus { border-color: #b9d8ff; }
-.view-tabs button, .map-controls button, .map-controls b,
+.map-controls button, .map-controls b,
 .close-button, .sidebar-header > button, .remove-button {
   color: #e8e6e3;
 }
-.view-tabs button[aria-current] { color: #ffffff; background: #25466e; }
-.view-tabs button:hover, .map-controls button:hover,
+.view-tabs button {
+  color: var(--text-primary);
+  background: #243247;
+  border: 1px solid #687b96;
+  cursor: pointer;
+}
+.view-tabs button[aria-current] {
+  color: var(--text-primary);
+  background: var(--primary-accent);
+  border-color: #8bbcff;
+}
+.view-tabs button:hover { border-color: #c5cbd5; }
+.view-tabs button:not([aria-current]):hover { background: #354963; }
+.view-tabs button:focus-visible {
+  outline: 2px solid #b9d8ff;
+  outline-offset: 2px;
+}
+.map-controls button:hover,
 .close-button:hover, .sidebar-header > button:hover { color: #fff; background: #263d58; }
 .sc-panel { background: #101a29; border-color: #29394e; }
 .sc-course, .sc-comparison-grid article { background: #172538; border-color: #34465c; }
@@ -2170,8 +2230,19 @@ i.available {
 .sc-results-bar select, .taken-levels button, .taken-alternatives button {
   color: #ffffff; background: #1a2a3e; border-color: #70849b;
 }
+.sc-results-bar select option {
+  color: var(--text-primary);
+  background: #1a2a3e;
+}
+.map-controls button:disabled,
+.taken-alternatives button:disabled,
+.sc-compare-button:disabled {
+  color: var(--text-supporting);
+  opacity: 1;
+}
+.sc-compare-button:disabled { background: #26364a; }
 .sc-plan, .sc-compare-button, .taken-save {
-  color: #fff; background: #285fae; border-color: #8bbcff;
+  color: var(--text-primary); background: var(--primary-accent); border-color: #8bbcff;
 }
 .sc-plan:disabled, .plan-button:disabled { color: #e8e6e3; background: #26364a; border-color: #53677e; }
 .sc-choice:focus-within input { background: #203a57; }
@@ -2181,11 +2252,14 @@ i.available {
 .sc-course.is-compared { background: #213a56; }
 .search-compare .sc-course-status-incomplete { color: #d6b9ff; }
 .search-compare .sc-course-status-with-plan { color: #d6b9ff; }
-:is(.search-compare, .sc-dialog) .sc-prerequisite-status { margin-top: 5px; font-size: 13px; line-height: 1.5; }
+.search-compare .sc-prerequisite-status { margin-top: 5px; font-size: 13px; line-height: 1.5; }
+.search-compare .sc-prerequisite-status.satisfied { color: #8ee6b4; }
+.search-compare .sc-prerequisite-status.with-plan { color: #d8b4fe; }
+.search-compare .sc-prerequisite-status.incomplete { color: #ffbf8a; }
 .sc-prerequisite-toggle { color: inherit; cursor: pointer; text-align: left; }
 .sc-prerequisite-toggle:hover, .sc-prerequisite-dependencies button:hover { text-decoration: underline; }
 .sc-prerequisite-dependencies { color: #d0cecc; font-size: 11px; }
-.sc-prerequisite-dependencies button { color: var(--status-with-plan-text); cursor: pointer; }
+.sc-prerequisite-dependencies button { color: #d8b4fe; cursor: pointer; }
 .sc-prerequisite-details { margin-top: 6px; color: #e8e6e3; }
 .global-course-options button[aria-selected="true"], .global-course-options button:hover {
   background: #25466e;
@@ -2208,9 +2282,9 @@ i.available {
 .brand-subtitle, .term-pill, .eyebrow, .panel-heading h2 small,
 .progress-key, .detail-topline, .section-title > span,
 .sc-results-bar, .sc-tags span, .sc-course .sc-tags span,
-:is(.search-compare, .sc-dialog) .sc-footnote, .sc-comparison-grid dt,
+.search-compare .sc-footnote, .sc-comparison-grid dt,
 .course-fact > span, .taken-heading-actions, .taken-actions > span {
-  color: #d0cecc;
+  color: var(--text-supporting);
 }
 .tour-help {
   position: absolute;
@@ -2275,7 +2349,7 @@ i.available {
 
 .tour-panel h2 {
   margin: 0 0 6px;
-  color: #f3f7ff;
+  color: var(--text-primary);
   font: 600 19px/1.25 "Space Grotesk", sans-serif;
 }
 
@@ -2284,7 +2358,7 @@ i.available {
 }
 
 .tour-panel p {
-  color: #c1cde0;
+  color: var(--text-secondary);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -2307,7 +2381,7 @@ i.available {
   padding: 6px 9px;
   border: 1px solid #354866;
   border-radius: 7px;
-  color: #e6efff;
+  color: var(--text-primary);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -2316,7 +2390,7 @@ i.available {
 .tour-actions .tour-skip {
   margin-right: auto;
   border-color: transparent;
-  color: #b8c7dc;
+  color: var(--text-secondary);
 }
 
 .tour-actions .tour-primary {
@@ -2347,7 +2421,7 @@ i.available {
 
 .tour-key {
   margin: 0 0 8px;
-  color: #c1cde0;
+  color: var(--text-secondary);
   font-size: 13px;
   line-height: 1.4;
 }
@@ -2370,175 +2444,4 @@ i.available {
 .tour-panel .tour-note {
   margin-top: 4px;
   font-size: 12px;
-}
-
-/* Shared surfaces and controls for the map and course workspace. */
-:root {
-  --app-background: #0a111d;
-  --app-panel: #111c2b;
-  --app-raised: #172538;
-  --app-border: #42546c;
-  --app-text: #e9f0fa;
-  --app-muted: #b9c7d9;
-  --app-accent: #285fae;
-  --app-focus: #a5caff;
-  --status-completed-text: #86efac;
-  --status-completed-bg: #16382b;
-  --status-planned-text: #fde68a;
-  --status-planned-bg: #3d3218;
-  --status-with-plan-text: #c4b5fd;
-  --status-missing-text: #fdba74;
-  --status-neutral-text: #d1d5db;
-  --app-radius: 8px;
-}
-
-.app-shell, .search-view-content, .map-workspace { background: var(--app-background); color: var(--app-text); }
-.map-workspace::before, .map-workspace::after { opacity: .22; }
-.topbar, .sidebar, .glass-panel, .sc-panel, .sc-dialog, .taken-dialog {
-  background: var(--app-panel);
-  border-color: var(--app-border);
-}
-.sc-course, .sc-comparison-grid article, .course-fact, .prereq-row {
-  background: var(--app-raised);
-  border-color: var(--app-border);
-}
-.global-course-search, .sc-search-input, .taken-filter, .sc-choice input {
-  background: var(--app-background);
-  color: var(--app-text);
-  border-color: var(--app-border);
-  border-radius: var(--app-radius);
-}
-.global-course-search[hidden] { display: none; }
-.view-tabs { gap: 4px; padding: 3px; border: 1px solid var(--app-border); border-radius: 10px; background: var(--app-background); }
-.view-tabs button, .course-action {
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius);
-  color: var(--app-text);
-  background: var(--app-raised);
-  cursor: pointer;
-}
-.view-tabs button:not([aria-current]):hover, .course-action:not(:disabled):hover { background: #263952; }
-.view-tabs button[aria-current], .primary-action, .course-action[aria-pressed="true"],
-.sc-plan:not(:disabled), .sc-compare-button:not(:disabled), .taken-save:not(:disabled),
-.sc-filters button[aria-pressed="true"] {
-  color: #fff;
-  background: var(--app-accent);
-  border-color: var(--app-focus);
-}
-.app-shell :is(button, input, select, summary, a):focus-visible {
-  outline: 2px solid var(--app-focus);
-  outline-offset: 2px;
-}
-.course-action { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 10px; font-size: 13px; white-space: nowrap; }
-.course-action:disabled { color: var(--app-muted); cursor: default; }
-.course-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.course-actions svg { width: 14px; height: 14px; }
-.popup-actions { margin: 10px 0; }
-.course-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  column-gap: 14px;
-  row-gap: 2px;
-  color: var(--app-muted);
-  font-size: 13px;
-  margin: 8px 0;
-}
-.course-summary strong { color: var(--app-text); font-weight: 500; }
-.search-compare .course-summary .sc-prerequisite-status { margin: 0; }
-.sc-course.is-compared { border-color: var(--app-focus); background: var(--app-raised); }
-.course-disclosure { margin-top: 8px; color: var(--app-muted); }
-.course-disclosure summary { cursor: pointer; width: fit-content; color: var(--app-focus); font-size: 13px; }
-.course-disclosure > p { margin: 6px 0; line-height: 1.5; }
-.course-disclosure:not([open]) .when-open, .course-disclosure[open] .when-closed { display: none; }
-.detail-card { animation: none; }
-.course-node { background: #1b2d44; border-color: #8ca5c9; box-shadow: none; padding: 10px; }
-.course-node .node-glow { display: none; }
-.course-node strong { display: inline-flex; align-items: center; gap: 3px; }
-.course-node.completed { background: var(--status-completed-bg); border-color: var(--status-completed-text); box-shadow: none; }
-.course-node.planned { background: var(--status-planned-bg); border-color: var(--status-planned-text); box-shadow: none; }
-.course-node:hover { filter: none; border-color: #fff; }
-.connection { animation: none; stroke-dasharray: none; stroke: #8298b6; }
-.connection-dependent { stroke-dasharray: 7 4; }
-.planned-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.comparison-input { display: flex; align-items: center; gap: 6px; }
-.comparison-input input { min-width: 0; flex: 1; }
-.comparison-options {
-  position: fixed;
-  z-index: 60;
-  overflow: auto;
-  overscroll-behavior: contain;
-  background: var(--app-panel);
-  color: var(--app-text);
-  border: 1px solid var(--app-border);
-  border-radius: var(--app-radius);
-  box-shadow: 0 8px 20px #0007;
-}
-.comparison-options > div { padding: 8px 10px; font-size: 13px; line-height: 1.4; }
-.comparison-options [role="option"] { cursor: pointer; }
-.comparison-options [role="option"]:hover, .comparison-options [aria-selected="true"] { background: var(--app-accent); color: white; }
-.course-action-dialog { color: var(--app-text); }
-.course-action-dialog .dialog-actions { justify-content: flex-end; }
-.plan-picker-results { min-height: 0; overflow: auto; overscroll-behavior: contain; }
-.plan-picker-row { padding: 8px 4px; border-bottom: 1px solid var(--app-border); }
-.plan-picker-row label { display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
-.plan-picker-row input { accent-color: var(--app-accent); }
-.plan-picker-row p { margin: 4px 0; color: var(--app-muted); }
-@media (prefers-reduced-motion: reduce) {
-  .app-shell *, .app-shell *::before, .app-shell *::after { animation: none !important; transition: none !important; }
-}
-.course-action-dialog:not(:has(.plan-picker-results)) { width: min(460px, 92vw); height: auto; }
-.sc-course-heading .course-actions { justify-content: flex-end; flex-shrink: 0; }
-
-.status-label {
-  background: transparent;
-  box-shadow: none;
-  opacity: 1;
-  filter: none;
-}
-
-.status-label--completed,
-.status-label--satisfied {
-  color: var(--status-completed-text);
-}
-
-.status-label--planned {
-  color: var(--status-planned-text);
-}
-
-.status-label--with-plan {
-  color: var(--status-with-plan-text);
-}
-
-.status-label--incomplete {
-  color: var(--status-missing-text);
-}
-
-.status-label--alternative {
-  color: var(--status-neutral-text);
-}
-
-.planned-prerequisite-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  cursor: pointer;
-}
-.planned-prerequisite-toggle:hover { text-decoration: underline; }
-.planned-prerequisite-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
-.shared-planned-list .list-item:has(> .planned-prerequisites) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-.planned-prerequisites {
-  grid-column: 1 / -1;
-  margin: 0 8px 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--app-border);
-}
-.planned-prerequisites .missing-course { flex-wrap: wrap; }
-.planned-prerequisites .missing-course .prerequisite-add {
-  flex: 0 0 25px;
-  padding: 0;
-  color: var(--app-focus);
 }

@@ -1,11 +1,19 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { COURSE_LIST, COURSES, type Course } from "./data/courses";
 import { inferCompletedPrerequisites } from "./completedPrerequisites";
 import { simplifyPrerequisites, type PrerequisiteExpression } from "./prerequisiteSimplification.js";
 import { evaluatePrerequisites, evaluateWithPlan, hasUnresolvedChain, type PrerequisiteStatus } from "./prerequisiteEvaluation.js";
-import { CompareAction, ComparisonSelector, CourseActionDialog, PlannedCoursesEditor, prerequisiteLabel, type ComparisonSlots } from "./CourseActions";
 import { TutorialOverlay } from "./TutorialOverlay";
+import { TOUR_STORAGE_KEY } from "./tutorialSteps";
+
+function rememberTutorial() {
+  try {
+    localStorage.setItem(TOUR_STORAGE_KEY, "true");
+  } catch {
+    // The tutorial still closes when storage is unavailable.
+  }
+}
 
 const REQUIRED_COURSES = new Set([
   "CPSC 210",
@@ -137,7 +145,7 @@ const Icon = ({
   );
 };
 
-function GlobalCourseSearch({ onSelect, hidden }: { onSelect: (code: string) => void; hidden: boolean }) {
+function GlobalCourseSearch({ onSelect }: { onSelect: (code: string) => void }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -156,7 +164,6 @@ function GlobalCourseSearch({ onSelect, hidden }: { onSelect: (code: string) => 
   return (
     <div
       className="global-course-search"
-      hidden={hidden}
       data-tour="global-search"
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
@@ -362,7 +369,7 @@ function TakenCoursesEditor({
                   </strong>
                   <span>{course.title}</span>
                   {automatic.has(course.code) && (
-                    <small className="status-label status-label--completed" title="Automatically selected prerequisite. Uncheck to correct.">
+                    <small title="Automatically selected prerequisite. Uncheck to correct.">
                       Auto
                     </small>
                   )}
@@ -428,7 +435,7 @@ function AppHeader({
           </button>
         </nav>
       </div>
-      <GlobalCourseSearch onSelect={onCourseSelect} hidden={view !== "constellation"} />
+      {view === "constellation" && <GlobalCourseSearch onSelect={onCourseSelect} />}
       <button className="tour-help" type="button" aria-label="How to use Plan4U" title="How to use Plan4U" onClick={onTutorial}>?</button>
     </header>
   );
@@ -440,69 +447,46 @@ function PlannedCourseList({
   onSelect,
   eligibility,
   completed,
-  onAdd,
-  expandedCourse,
-  onExpandCourse,
 }: {
   planned: string[];
   onRemove: (code: string) => void;
   onSelect: (code: string) => void;
   eligibility: Record<string, PrerequisiteStatus>;
   completed: string[];
-  onAdd: (code: string) => void;
-  expandedCourse: string | null;
-  onExpandCourse: (code: string | null) => void;
 }) {
-  const listId = useId();
   return (
     <div className="course-list shared-planned-list">
-      {planned.map((code) => {
-        const course = COURSES[code];
-        const evaluation = eligibility[code];
-        const expanded = expandedCourse === code && evaluation.state === "incomplete";
-        const detailsId = `${listId}-${code.replace(/\s+/g, "-")}`;
-        return (
-          <div className="list-item" key={code}>
-            <div className="course-link planned-course-link">
-              <i className="status-dot planned" />
-              <div className="planned-course-content">
-                <div className="planned-course-heading">
-                  <button className="planned-course-code" onClick={() => onSelect(code)}><strong><CourseCode code={code} /></strong></button>
-                  {evaluation.state === "incomplete" ? (
-                    <button className="status-label planned-readiness status-label--incomplete planned-prerequisite-toggle"
-                      aria-expanded={expanded}
-                      aria-controls={expanded ? detailsId : undefined}
-                      aria-label={`Missing prerequisites for ${code}`}
-                      onClick={() => onExpandCourse(expanded ? null : code)}>
-                      Missing prerequisites <Icon name="chevron" size={12} />
-                    </button>
-                  ) : <span className={`status-label planned-readiness status-label--${evaluation.state}`}>
-                    {evaluation.state === "satisfied" ? "Ready to take" : <>
-                      After <PlannedDependencies course={COURSES[code]} completed={completed} planned={planned} onSelect={onSelect} />
-                    </>}
-                  </span>}
-                </div>
-                <small>{course.title}</small>
-                {eligibility[code].review && <span className="planned-chain-note">Additional requirements apply</span>}
-                {eligibility[code].state === "with-plan" && hasUnresolvedChain(code, COURSES, completed, planned) && <span className="planned-chain-note">Prerequisite chain needs attention</span>}
+      {planned.map((code) => (
+        <div className="list-item" key={code}>
+          <div className="course-link planned-course-link">
+            <i className="status-dot planned" />
+            <div className="planned-course-content">
+              <div className="planned-course-heading">
+                <button className="planned-course-code" onClick={() => onSelect(code)}><strong><CourseCode code={code} /></strong></button>
+                <span className={`planned-readiness ${eligibility[code].state}`}>
+                  {eligibility[code].state === "satisfied" ? "Ready to take" : eligibility[code].state === "incomplete" ? "Missing prerequisites" : <>
+                    After <PlannedDependencies course={COURSES[code]} completed={completed} planned={planned} onSelect={onSelect} />
+                  </>}
+                </span>
               </div>
+              <small>{COURSES[code].title}</small>
+              {eligibility[code].review && <span className="planned-chain-note">Additional requirements apply</span>}
+              {eligibility[code].state === "with-plan" && hasUnresolvedChain(code, COURSES, completed, planned) && <span className="planned-chain-note">Prerequisite chain needs attention</span>}
             </div>
-            <button
-              className="remove-button"
-              onClick={(event) => {
-                event.stopPropagation();
-                onRemove(code);
-              }}
-              aria-label={`Remove ${code} from plan`}
-              title="Remove course"
-            >
-              <Icon name="x" size={14} />
-            </button>
-            {expanded && <PlannedPrerequisiteDetails id={detailsId} course={course} evaluation={evaluation}
-              completed={completed} planned={planned} onSelect={onSelect} onAdd={onAdd} />}
           </div>
-        );
-      })}
+          <button
+            className="remove-button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onRemove(code);
+            }}
+            aria-label={`Remove ${code} from plan`}
+            title="Remove course"
+          >
+            <Icon name="x" size={14} />
+          </button>
+        </div>
+      ))}
       {!planned.length && <div className="empty-state">No planned courses.</div>}
     </div>
   );
@@ -546,7 +530,7 @@ function PlannedDependencies({ course, completed, planned, onSelect }: { course:
   return <>{render(simplifyPrerequisites(paths))}</>;
 }
 
-function PrerequisiteGroups({ expression, completed, planned, onSelect, onAdd }: { expression: PrerequisiteExpression; completed: string[]; planned: string[]; onSelect: (code: string) => void; onAdd?: (code: string) => void }) {
+function PrerequisiteGroups({ expression, completed, planned, onSelect }: { expression: PrerequisiteExpression; completed: string[]; planned: string[]; onSelect: (code: string) => void }) {
   if (expression.type === "true" || expression.type === "false") return null;
   if (expression.type === "count") {
     const completedCount = expression.codes.filter((code) => completed.includes(code)).length;
@@ -555,14 +539,10 @@ function PrerequisiteGroups({ expression, completed, planned, onSelect, onAdd }:
     const label = expression.count === expression.codes.length ? "Complete all of the following" : `Complete ${expression.count} of the following`;
     return (
     <div className="missing-path">
-      <span className="missing-path-label">{label} <span className={`status-label requirement-state status-label--${covered === "Covered by plan" ? "with-plan" : covered.toLowerCase()}`}>· {covered}</span> ({Math.min(completedCount, expression.count)} completed, {Math.min(plannedCount, Math.max(0, expression.count - completedCount))} planned)</span>
+      <span className="missing-path-label">{label} <span className={`requirement-state ${covered === "Covered by plan" ? "with-plan" : covered.toLowerCase()}`}>· {covered}</span> ({Math.min(completedCount, expression.count)} completed, {Math.min(plannedCount, Math.max(0, expression.count - completedCount))} planned)</span>
       {expression.codes.map((code) => <div className="missing-course" key={code}>
         {COURSES[code] ? <button onClick={() => onSelect(code)}><strong><CourseCode code={code} /></strong><span>{COURSES[code].title}</span></button> : <span><strong>{code}</strong> Course details unavailable</span>}
-        <small className={`status-label status-label--${completed.includes(code) ? "completed" : planned.includes(code) ? "planned" : "alternative"}`}>{completed.includes(code) ? "✓ Completed" : planned.includes(code) ? "● Planned" : covered === "Incomplete" ? "Additional selection" : "Alternative"}</small>
-        {onAdd && COURSES[code] && !completed.includes(code) && !planned.includes(code) && (
-          <button className="taken-add prerequisite-add" aria-label={`Add ${code} to plan`}
-            onClick={() => onAdd(code)}><Icon name="plus" size={14} /></button>
-        )}
+        <small className={completed.includes(code) ? "requirement-completed" : planned.includes(code) ? "requirement-planned" : "requirement-alternative"}>{completed.includes(code) ? "✓ Completed" : planned.includes(code) ? "● Planned" : covered === "Incomplete" ? "Additional selection" : "Alternative"}</small>
       </div>)}
     </div>
   );
@@ -570,33 +550,8 @@ function PrerequisiteGroups({ expression, completed, planned, onSelect, onAdd }:
   return <div>{expression.children.map((child, index) => <div className="missing-path" key={index}>
     {index > 0 && <span className="missing-path-label">{expression.type === "or" ? "OR" : "AND"}</span>}
     {expression.type === "or" && <span className="missing-path-label">Option {index + 1}</span>}
-    <PrerequisiteGroups expression={child} completed={completed} planned={planned} onSelect={onSelect} onAdd={onAdd} />
+    <PrerequisiteGroups expression={child} completed={completed} planned={planned} onSelect={onSelect} />
   </div>)}</div>;
-}
-
-function PlannedPrerequisiteDetails({ id, course, evaluation, completed, planned, onSelect, onAdd }: {
-  id: string;
-  course: Course;
-  evaluation: PrerequisiteStatus;
-  completed: string[];
-  planned: string[];
-  onSelect: (code: string) => void;
-  onAdd: (code: string) => void;
-}) {
-  // Keep fulfilled courses in the expression so the group can show their status.
-  const expression = simplifyPrerequisites(missingPrerequisitePaths(course, new Set(completed)));
-  return (
-    <section id={id} className="missing-prerequisites planned-prerequisites" aria-label={`Prerequisite details for ${course.code}`}>
-      <RequirementSummary expression={expression} completed={completed} planned={planned} />
-      <PrerequisiteGroups expression={expression} completed={completed} planned={planned} onSelect={onSelect} onAdd={onAdd} />
-      {(evaluation.review || evaluation.hasHighSchool || expression.type === "true" || expression.type === "false") && (
-        <p>
-          {course.prerequisiteText || "Check the Academic Calendar for additional requirements."}
-          {" "}<a className="calendar-source" href={course.sourceUrl} target="_blank" rel="noreferrer">Academic Calendar</a>
-        </p>
-      )}
-    </section>
-  );
 }
 
 function RequirementSummary({ expression, completed, planned }: { expression: PrerequisiteExpression; completed: string[]; planned: string[] }) {
@@ -611,7 +566,7 @@ function RequirementSummary({ expression, completed, planned }: { expression: Pr
   return <p className="requirement-summary">{covered} of {groups.length} course requirement groups covered</p>;
 }
 
-function SearchPrerequisiteStatus({ course, evaluation, completed, planned, onSelect, expanded = false }: { course: Course; evaluation: PrerequisiteStatus; completed: string[]; planned: string[]; onSelect: (code: string) => void; expanded?: boolean }) {
+function SearchPrerequisiteStatus({ course, evaluation, completed, planned, onSelect }: { course: Course; evaluation: PrerequisiteStatus; completed: string[]; planned: string[]; onSelect: (code: string) => void }) {
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -624,13 +579,12 @@ function SearchPrerequisiteStatus({ course, evaluation, completed, planned, onSe
   }, [open]);
   useEffect(() => { if (evaluation.state !== "incomplete") setOpen(false); }, [evaluation.state]);
   const label = evaluation.state === "satisfied" ? "Prerequisites satisfied" : evaluation.state === "with-plan" ? "Satisfied with planned courses" : "Prerequisites not satisfied";
-  const showRequirements = evaluation.state === "incomplete" && (open || expanded);
-  const paths = showRequirements ? missingPrerequisitePaths(course, new Set(completed)) : [];
+  const paths = open ? missingPrerequisitePaths(course, new Set(completed)) : [];
   const expression = paths.length ? simplifyPrerequisites(paths, new Set([...completed, ...planned])) : null;
-  return <div className="sc-prerequisite-status" ref={container}>
-    {expanded ? null : evaluation.state === "incomplete" ? <button className="sc-prerequisite-toggle status-label status-label--incomplete" aria-expanded={open} onClick={() => setOpen((value) => !value)}>{label}</button> : <span className={`status-label status-label--${evaluation.state}`}>{label}</span>}
+  return <div className={`sc-prerequisite-status ${evaluation.state}`} ref={container}>
+    {evaluation.state === "incomplete" ? <button className="sc-prerequisite-toggle" aria-expanded={open} onClick={() => setOpen((value) => !value)}>{label}</button> : <span>{label}</span>}
     {evaluation.state === "with-plan" && evaluation.plannedContributors.length > 0 && <div className="sc-prerequisite-dependencies">Depends on: {evaluation.plannedContributors.map((code, index) => <span key={code}>{index > 0 && ", "}{COURSES[code] ? <button onClick={() => onSelect(code)}>{code}</button> : code}</span>)}</div>}
-    {showRequirements && <div className="sc-prerequisite-details">
+    {open && <div className="sc-prerequisite-details">
       {expression && expression.type !== "true" ? <PrerequisiteGroups expression={expression} completed={completed} planned={planned} onSelect={onSelect} /> : <span>Review the Academic Calendar for prerequisite details.</span>}
     </div>}
   </div>;
@@ -874,57 +828,30 @@ const SEARCH_FILTERS = [
   "Upper-level",
 ];
 
-function SearchPlanButton({ code, completed, planned, onAdd, tourTarget }: {
-  code: string;
-  completed: string[];
-  planned: string[];
-  onAdd: (code: string) => void;
-  tourTarget?: boolean;
-}) {
-  const taken = completed.includes(code);
-  const added = planned.includes(code);
-  return (
-    <button className="sc-plan" data-tour={tourTarget ? "add-plan" : undefined}
-      disabled={taken || added} onClick={() => onAdd(code)}>
-      {taken ? "Taken" : added ? "Already Added" : "+ Add to Plan"}
-    </button>
-  );
-}
-
 function SearchCompare({
   planned,
   completed,
   addPlan,
   removePlan,
   eligibility,
+  status,
   onSelectCourse,
-  choices,
-  setChoice,
-  toggleComparison,
-  openComparison,
-  openPlanEditor,
-  expandedPlanCourse,
-  onExpandPlanCourse,
-  visible,
 }: {
   planned: string[];
   completed: string[];
   addPlan: (code: string) => void;
   removePlan: (code: string) => void;
   eligibility: Record<string, PrerequisiteStatus>;
+  status: (code: string) => string;
   onSelectCourse: (code: string) => void;
-  choices: ComparisonSlots;
-  setChoice: (index: number, code: string) => void;
-  toggleComparison: (code: string) => void;
-  openComparison: () => void;
-  openPlanEditor: () => void;
-  expandedPlanCourse: string | null;
-  onExpandPlanCourse: (code: string | null) => void;
-  visible: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<string[]>([]);
   const [sort, setSort] = useState("relevance");
+  const [choices, setChoices] = useState<[string, string]>(["", ""]);
+  const [comparison, setComparison] = useState<[string, string] | null>(null);
+  const [expandedDescriptions, setExpandedDescriptions] = useState<Set<string>>(new Set());
+  const dialog = useRef<HTMLDialogElement>(null);
   const terms = interestTerms(search);
   const matchesFilter = (course: Course, filter: string) => {
     if (filter.startsWith("CPSC "))
@@ -940,18 +867,8 @@ function SearchCompare({
       terms.every((term) => searchText(course).includes(term)) &&
       (!filters.length || filters.some((filter) => matchesFilter(course, filter))),
   ).sort((a, b) => {
-    const byCode = () => a.code.localeCompare(b.code, undefined, { numeric: true });
-    if (sort === "code-desc") return -byCode();
     if (sort === "title") return a.title.localeCompare(b.title);
     if (sort === "credits") return a.credits - b.credits || a.code.localeCompare(b.code);
-    if (sort === "credits-desc") return b.credits - a.credits || byCode();
-    if (sort === "grade-desc" || sort === "grade-asc") {
-      const first = a.averageGrade;
-      const second = b.averageGrade;
-      if (first == null) return second == null ? byCode() : 1;
-      if (second == null) return -1;
-      return (sort === "grade-desc" ? second - first : first - second) || byCode();
-    }
     if (sort === "relevance" && search.trim()) {
       const score = (c: Course) =>
         terms.reduce(
@@ -966,10 +883,31 @@ function SearchCompare({
         );
       return score(b) - score(a) || a.code.localeCompare(b.code);
     }
-    return byCode();
+    return a.code.localeCompare(b.code, undefined, { numeric: true });
   });
+  useEffect(() => {
+    if (comparison) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [comparison]);
+  const resolveChoice = (value: string) =>
+    COURSE_LIST.find((c) => c.code.toLowerCase() === value.trim().toLowerCase());
+  const chosen = choices.map(resolveChoice);
   const addableExample = results.find((course) => !completed.includes(course.code) && !planned.includes(course.code));
   const exampleCode = (addableExample ?? results[0])?.code;
+  const planButton = (code: string) => (
+    <button
+      className="sc-plan"
+      data-tour={code === addableExample?.code ? "add-plan" : undefined}
+      disabled={completed.includes(code) || planned.includes(code)}
+      onClick={() => addPlan(code)}
+    >
+      {completed.includes(code)
+        ? "Taken"
+        : planned.includes(code)
+          ? "Already Added"
+          : "+ Add to Plan"}
+    </button>
+  );
   return (
     <div className="search-compare">
       <section className="sc-panel sc-search" aria-label="Search courses">
@@ -1008,42 +946,53 @@ function SearchCompare({
             Sort by{" "}
             <select value={sort} onChange={(e) => setSort(e.target.value)}>
               <option value="relevance">Relevance</option>
-              <option value="code">Course code: A–Z</option>
-              <option value="code-desc">Course code: Z–A</option>
+              <option value="code">Course code</option>
               <option value="title">Title</option>
-              <option value="credits-desc">Credits: High to Low</option>
-              <option value="credits">Credits: Low to High</option>
-              <option value="grade-desc">Average grade: High to Low</option>
-              <option value="grade-asc">Average grade: Low to High</option>
+              <option value="credits">Credits</option>
             </select>
           </label>
         </div>
         <div className="sc-results">
           {results.map((course) => (
-            <article className={`sc-course${planned.includes(course.code) ? " is-planned" : ""}${completed.includes(course.code) ? " is-completed" : ""}${choices.includes(course.code) ? " is-compared" : ""}`} key={course.code} data-tour={course.code === exampleCode ? "result" : undefined}>
+            <article className={`sc-course${planned.includes(course.code) ? " is-planned" : ""}${completed.includes(course.code) ? " is-completed" : ""}${chosen.some((choice) => choice?.code === course.code) ? " is-compared" : ""}`} key={course.code} data-tour={course.code === exampleCode ? "result" : undefined}>
               <div className="sc-course-heading">
                 <h2>
                   <span><button className="sc-course-navigation" data-tour={course.code === exampleCode ? "course-code" : undefined} onClick={() => onSelectCourse(course.code)}><CourseCode code={course.code} /></button></span>
                   <span>{course.title}</span>
                 </h2>
-                <div className="course-actions"><SearchPlanButton code={course.code} completed={completed} planned={planned} onAdd={addPlan} tourTarget={course.code === addableExample?.code} /><CompareAction code={course.code} selected={choices.includes(course.code)} onToggle={toggleComparison} /></div>
+                {planButton(course.code)}
               </div>
-              <p className="sc-description">{course.description}</p>
-              <div className="course-summary">
-                <span>Historical average <strong>{gradeLabel(course.averageGrade)}</strong></span>
-                <span className={"sc-prerequisite-status status-label status-label--" + eligibility[course.code].state}>{prerequisiteLabel(eligibility[course.code].state)}</span>
+              <p
+                id={`description-${course.code.replace(/\s/g, "-")}`}
+                className={`sc-description ${expandedDescriptions.has(course.code) ? "expanded" : ""}`}
+              >
+                {course.description}
+              </p>
+              <button
+                className="sc-description-toggle"
+                aria-expanded={expandedDescriptions.has(course.code)}
+                aria-controls={`description-${course.code.replace(/\s/g, "-")}`}
+                onClick={() =>
+                  setExpandedDescriptions((previous) => {
+                    const next = new Set(previous);
+                    if (next.has(course.code)) next.delete(course.code);
+                    else next.add(course.code);
+                    return next;
+                  })
+                }
+              >
+                {expandedDescriptions.has(course.code) ? "Show less" : "Full description"}
+              </button>
+              <HistoricalStatistics course={course} />
+              <div className="sc-tags">
+                <span>{course.creditsLabel} credits</span>
+                <span>{course.level}-level</span>
+                {topicsFor(course).map((topic) => (
+                  <span key={topic}>{topic}</span>
+                ))}
               </div>
-              <details className="course-disclosure">
-                <summary><span className="when-closed">Show details</span><span className="when-open">Hide details</span></summary>
-                <p>{course.description}</p>
-                <HistoricalStatistics course={course} />
-                <div className="sc-tags">
-                  <span>{course.creditsLabel} credits</span>
-                  {topicsFor(course).map((topic) => <span key={topic}>{topic}</span>)}
-                </div>
-                <SearchPrerequisiteStatus expanded course={course} evaluation={eligibility[course.code]} completed={completed} planned={planned} onSelect={onSelectCourse} />
-                {eligibility[course.code].review && <p className="sc-footnote">Additional requirements may apply. Check the Academic Calendar.</p>}
-              </details>
+              <SearchPrerequisiteStatus course={course} evaluation={eligibility[course.code]} completed={completed} planned={planned} onSelect={onSelectCourse} />
+              {eligibility[course.code].review && <p className="sc-footnote">Additional requirements may apply; check the Academic Calendar.</p>}
             </article>
           ))}
           {!results.length && (
@@ -1057,188 +1006,171 @@ function SearchCompare({
         <section className="sc-panel sc-compare" data-tour="compare">
           <h2>Compare Courses</h2>
           {choices.map((value, index) => (
-            <ComparisonSelector key={index} index={index} visible={visible} value={value} other={choices[1 - index]} onSelect={(code) => setChoice(index, code)} />
+            <label className={`sc-choice${chosen[index] ? " is-selected" : ""}`} key={index}>
+              Course {index + 1}
+              <input
+                list={`compare-options-${index}`}
+                value={value}
+                placeholder="Search course code or title"
+                onChange={(e) =>
+                  setChoices((old) =>
+                    index === 0 ? [e.target.value, old[1]] : [old[0], e.target.value],
+                  )
+                }
+              />
+              <datalist id={`compare-options-${index}`}>
+                {COURSE_LIST.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.title}
+                  </option>
+                ))}
+              </datalist>
+            </label>
           ))}
-          <button className="sc-compare-button" disabled={!choices[0] || !choices[1]} onClick={openComparison}>
+          <button
+            className="sc-compare-button"
+            disabled={!chosen[0] || !chosen[1] || chosen[0].code === chosen[1].code}
+            onClick={() =>
+              chosen[0] && chosen[1] && setComparison([chosen[0].code, chosen[1].code])
+            }
+          >
             Compare
           </button>
         </section>
         <section className="sc-panel sc-planned" data-tour="search-planned">
-          <div className="planned-heading"><h2>Courses Planned</h2><button className="taken-add" aria-label="Add courses planned" onClick={openPlanEditor}><Icon name="plus" size={15} /></button></div>
-          <PlannedCourseList planned={planned} completed={completed} onRemove={removePlan} onSelect={onSelectCourse} eligibility={eligibility} onAdd={addPlan}
-            expandedCourse={visible ? expandedPlanCourse : null} onExpandCourse={onExpandPlanCourse} />
+          <h2>Courses Planned</h2>
+          <PlannedCourseList planned={planned} completed={completed} onRemove={removePlan} onSelect={onSelectCourse} eligibility={eligibility} />
         </section>
       </div>
+      <dialog
+        ref={dialog}
+        className="sc-dialog"
+        onClose={() => setComparison(null)}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            const r = event.currentTarget.getBoundingClientRect();
+            if (
+              event.clientX < r.left ||
+              event.clientX > r.right ||
+              event.clientY < r.top ||
+              event.clientY > r.bottom
+            )
+              setComparison(null);
+          }
+        }}
+      >
+        {comparison && (
+          <>
+            <div className="sc-dialog-heading">
+              <div>
+                <span className="eyebrow">Side by side</span>
+                <h1>Course comparison</h1>
+              </div>
+              <button aria-label="Close comparison" onClick={() => setComparison(null)}>
+                <Icon name="x" />
+              </button>
+            </div>
+            <div className="sc-comparison-grid">
+              {comparison.map((code) => {
+                const course = COURSES[code];
+                return (
+                  <article key={code}>
+                    <h2>
+                      <button className="sc-course-navigation" onClick={() => { setComparison(null); onSelectCourse(code); }}><CourseCode code={code} /></button>
+                    </h2>
+                    <div className="sc-comparison-title">
+                      <h3>{course.title}</h3>
+                    </div>
+                    <dl>
+                      <div className="sc-comparison-section">
+                        <dt>Description</dt>
+                        <dd>{course.description}</dd>
+                      </div>
+                      <div className="sc-comparison-section">
+                        <dt>Main topics</dt>
+                        <dd>
+                          {topicsFor(course).join(" \u00B7 ") ||
+                            "No topic tags identified in catalog text"}
+                        </dd>
+                      </div>
+                      <div className="sc-comparison-section">
+                        <dt>Credits</dt>
+                        <dd>{course.creditsLabel}</dd>
+                      </div>
+                      <div className="sc-comparison-section">
+                        <dt>Prerequisites</dt>
+                        <dd>
+                          <SearchPrerequisiteStatus course={course} evaluation={eligibility[code]} completed={completed} planned={planned} onSelect={(target) => { setComparison(null); onSelectCourse(target); }} />
+                          {eligibility[code].hasHighSchool && (
+                            <p className="sc-footnote">
+                              High school prerequisites are assumed satisfied. Verify that you meet
+                              them.
+                            </p>
+                          )}
+                          {eligibility[code].review && (
+                            <p className="sc-footnote">
+                              Check grade, standing, and permission requirements in the Calendar.
+                            </p>
+                          )}
+                        </dd>
+                      </div>
+                      <div className="sc-comparison-section">
+                        <dt>Corequisites</dt>
+                        <dd>{course.corequisiteText || "None listed"}</dd>
+                      </div>
+                      <div className="sc-comparison-section">
+                        <dt>Degree requirements</dt>
+                        <dd>
+                          {requirementLabels(course).join(" \u00B7 ")}
+                          <p className="sc-footnote">
+                            Credit categories used by your progress report; subject to program
+                            rules.
+                          </p>
+                        </dd>
+                      </div>
+                      <div className="sc-comparison-section">
+                        <dt>Historical averages &amp; instructors</dt>
+                        <dd>
+                          <HistoricalStatistics course={course} />
+                        </dd>
+                      </div>
+                    </dl>
+                    <a href={course.sourceUrl} target="_blank" rel="noreferrer">
+                      Academic Calendar source {"\u2197"}
+                    </a>
+                    {planButton(code)}
+                  </article>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </dialog>
     </div>
   );
 }
 
-function ComparisonDialog({
-  choices, completed, planned, eligibility, addPlan, onDismiss, onSelectCourse,
-}: {
-  choices: ComparisonSlots;
-  completed: string[];
-  planned: string[];
-  eligibility: Record<string, PrerequisiteStatus>;
-  addPlan: (code: string) => void;
-  onDismiss: () => void;
-  onSelectCourse: (code: string) => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const modal = dialog.current!;
-    modal.showModal();
-    return () => modal.close();
-  }, []);
-
-  return (
-    <dialog
-      ref={dialog}
-      className="sc-dialog"
-      aria-labelledby="course-comparison-title"
-      onCancel={(event) => {
-        event.preventDefault();
-        onDismiss();
-      }}
-      onClick={(event) => {
-        if (event.target !== event.currentTarget) return;
-        const bounds = event.currentTarget.getBoundingClientRect();
-        if (event.clientX < bounds.left || event.clientX > bounds.right ||
-            event.clientY < bounds.top || event.clientY > bounds.bottom) onDismiss();
-      }}
-    >
-      <div className="sc-dialog-heading">
-        <div>
-          <span className="eyebrow">Side by side</span>
-          <h1 id="course-comparison-title">Course comparison</h1>
-        </div>
-        <button aria-label="Close comparison" onClick={onDismiss}>
-          <Icon name="x" />
-        </button>
-      </div>
-      <div className="sc-comparison-grid">
-        {choices.map((code) => {
-          const course = COURSES[code];
-          return (
-            <article key={code}>
-              <h2>
-                <button className="sc-course-navigation" onClick={() => { onDismiss(); onSelectCourse(code); }}><CourseCode code={code} /></button>
-              </h2>
-              <div className="sc-comparison-title">
-                <h3>{course.title}</h3>
-              </div>
-              <dl>
-                <div className="sc-comparison-section">
-                  <dt>Description</dt>
-                  <dd>{course.description}</dd>
-                </div>
-                <div className="sc-comparison-section">
-                  <dt>Main topics</dt>
-                  <dd>
-                    {topicsFor(course).join(" \u00B7 ") ||
-                      "No topic tags identified in catalog text"}
-                  </dd>
-                </div>
-                <div className="sc-comparison-section">
-                  <dt>Credits</dt>
-                  <dd>{course.creditsLabel}</dd>
-                </div>
-                <div className="sc-comparison-section">
-                  <dt>Prerequisites</dt>
-                  <dd>
-                    <SearchPrerequisiteStatus course={course} evaluation={eligibility[code]} completed={completed} planned={planned} onSelect={(target) => { onDismiss(); onSelectCourse(target); }} />
-                    {eligibility[code].hasHighSchool && (
-                      <p className="sc-footnote">
-                        High school prerequisites are assumed satisfied. Verify that you meet
-                        them.
-                      </p>
-                    )}
-                    {eligibility[code].review && (
-                      <p className="sc-footnote">
-                        Check grade, standing, and permission requirements in the Calendar.
-                      </p>
-                    )}
-                  </dd>
-                </div>
-                <div className="sc-comparison-section">
-                  <dt>Corequisites</dt>
-                  <dd>{course.corequisiteText || "None listed"}</dd>
-                </div>
-                <div className="sc-comparison-section">
-                  <dt>Degree requirements</dt>
-                  <dd>
-                    {requirementLabels(course).join(" \u00B7 ")}
-                    <p className="sc-footnote">
-                      Credit categories used by your progress report; subject to program
-                      rules.
-                    </p>
-                  </dd>
-                </div>
-                <div className="sc-comparison-section">
-                  <dt>Historical averages &amp; instructors</dt>
-                  <dd>
-                    <HistoricalStatistics course={course} />
-                  </dd>
-                </div>
-              </dl>
-              <a href={course.sourceUrl} target="_blank" rel="noreferrer">
-                Academic Calendar source {"\u2197"}
-              </a>
-              <SearchPlanButton code={code} completed={completed} planned={planned} onAdd={addPlan} />
-            </article>
-          );
-        })}
-      </div>
-    </dialog>
-  );
-}
-
 function App() {
-  const [tutorialOpen, setTutorialOpen] = useState(false);
-  const welcomeShown = useRef(false);
+  const [tutorialOpen, setTutorialOpen] = useState(() => {
+    try {
+      return !localStorage.getItem(TOUR_STORAGE_KEY);
+    } catch {
+      return true;
+    }
+  });
   const [view, setView] = useState<"constellation" | "search">("constellation");
   const [completed, setCompleted] = useState([...INITIAL_COMPLETED]);
   const [planned, setPlanned] = useState([...INITIAL_PLANNED]);
-  const [expandedPlanCourse, setExpandedPlanCourse] = useState<string | null>(null);
   const [center, setCenter] = useState("CPSC 110");
   const [history, setHistory] = useState<
     { code: string; pan: MapPoint; zoom: number; positions: Record<string, MapPoint> }[]
   >([]);
   const [selected, setSelected] = useState<string | null>(null);
-  const [choices, setChoices] = useState<ComparisonSlots>(["", ""]);
-  const [comparisonOpen, setComparisonOpen] = useState(false);
-  const [replacement, setReplacement] = useState<string | null>(null);
-  const [planEditorOpen, setPlanEditorOpen] = useState(false);
-
-  const changeView = (nextView: typeof view) => {
-    if (nextView === view) return;
-    setSelected(null);
-    setView(nextView);
-  };
-  const openComparison = () => {
-    if (!choices[0] || !choices[1]) return;
-    setSelected(null);
-    setComparisonOpen(true);
-  };
-
-  const setChoice = (index: number, code: string) => {
-    setChoices((old) => {
-      if (code && old[1 - index] === code) return old;
-      return index === 0 ? [code, old[1]] : [old[0], code];
-    });
-  };
-  const toggleComparison = (code: string) => {
-    const selectedSlot = choices.indexOf(code);
-    const emptySlot = choices.indexOf("");
-    if (selectedSlot !== -1) setChoice(selectedSlot, "");
-    else if (emptySlot !== -1) setChoice(emptySlot, code);
-    else setReplacement(code);
-  };
   const courseDetailsRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!selected || view !== "constellation" || replacement || planEditorOpen || tutorialOpen) return;
+    if (!selected) return;
     const dismissOutside = (event: MouseEvent) => {
-      if (event.target instanceof Element && !event.target.closest(".view-tabs, .tour-help") && !courseDetailsRef.current?.contains(event.target)) {
+      if (event.target instanceof Node && !courseDetailsRef.current?.contains(event.target)) {
         setSelected(null);
       }
     };
@@ -1253,7 +1185,7 @@ function App() {
       document.removeEventListener("click", dismissOutside, true);
       document.removeEventListener("keydown", dismissOnEscape, true);
     };
-  }, [selected, view, replacement, planEditorOpen, tutorialOpen]);
+  }, [selected]);
   const [hoveredCourse, setHoveredCourse] = useState<string | null>(null);
   const [takenEditorOpen, setTakenEditorOpen] = useState(false);
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
@@ -1263,21 +1195,6 @@ function App() {
   const stageRef = useRef<HTMLDivElement>(null);
   const [positions, setPositions] = useState(COURSE_POSITIONS);
   const [mapArea, setMapArea] = useState<MapArea | null>(null);
-  const fittedViewport = useRef<{ width: number; height: number } | null>(null);
-  const mapReady = Boolean(mapArea && mapArea.width > 0 && mapArea.height > 0);
-  useEffect(() => {
-    if (!mapReady || welcomeShown.current) return;
-    // Let the fitted constellation paint before opening the welcome dialog.
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => {
-        if (welcomeShown.current) return;
-        welcomeShown.current = true;
-        setTutorialOpen(true);
-      });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [mapReady]);
-
   const [popupPlacement, setPopupPlacement] = useState<{ left: number; top: number; width: number; maxHeight: number } | null>(null);
   useLayoutEffect(() => {
     const stage = stageRef.current;
@@ -1387,9 +1304,6 @@ function App() {
   }, []);
   useLayoutEffect(() => {
     if (!mapArea) return;
-    const { width, height } = mapArea;
-    if (fittedViewport.current?.width === width && fittedViewport.current.height === height) return;
-    fittedViewport.current = { width, height };
     const fitted = fitNeighborhood(center, positions, mapArea, zoom);
     setPositions(fitted.positions);
     setPan(fitted.pan);
@@ -1479,6 +1393,7 @@ function App() {
   };
 
   const dismissTutorial = () => {
+    rememberTutorial();
     setTutorialOpen(false);
     requestAnimationFrame(() => {
       document.querySelector<HTMLButtonElement>(".tour-help")?.focus({ preventScroll: true });
@@ -1496,18 +1411,19 @@ function App() {
     setHistory((items) => [...items, { code: center, pan: { ...pan }, zoom, positions }]);
     setCenter(code);
     if (mapArea) {
-      // Recenter the neighborhood while keeping the user's current scale where it fits.
-      const fitted = fitNeighborhood(code, positions, mapArea, zoom);
+      // Fit the new constellation from the preferred scale, independently of
+      // the previous course's automatic fit or the user's manual camera changes.
+      const fitted = fitNeighborhood(code, positions, mapArea, DEFAULT_ZOOM);
       setPositions(fitted.positions);
       setPan(fitted.pan);
       setZoom(fitted.zoom);
     }
   };
 
-  const addPlannedCourses = (codes: string[]) => {
-    setPlanned((items) => [...new Set([...items, ...codes.filter((code) => COURSES[code] && !completed.includes(code))])]);
+  const addPlan = (code: string) => {
+    if (!completed.includes(code) && !planned.includes(code))
+      setPlanned((items) => [...items, code]);
   };
-  const addPlan = (code: string) => addPlannedCourses([code]);
 
   const requirements = useMemo(() => {
     const completedCodes = [...new Set(completed)];
@@ -1556,7 +1472,7 @@ function App() {
     ];
   }, [completed, planned]);
 
-  const currentDetails = view === "constellation" && selected ? COURSES[selected] : null;
+  const currentDetails = selected ? COURSES[selected] : null;
   const missingPaths = currentDetails ? missingPrerequisitePaths(currentDetails, new Set(completed)) : [];
   const missingExpression = simplifyPrerequisites(missingPaths, new Set());
   const eligibility = useMemo(() => {
@@ -1564,13 +1480,10 @@ function App() {
       COURSE_LIST.map((course) => [course.code, evaluateWithPlan(course, completed, planned)]),
     );
   }, [completed, planned]);
-  useEffect(() => {
-    if (expandedPlanCourse && (!planned.includes(expandedPlanCourse) || eligibility[expandedPlanCourse].state !== "incomplete")) {
-      setExpandedPlanCourse(null);
-    }
-  }, [expandedPlanCourse, planned, eligibility]);
   const detailEligibility = currentDetails ? eligibility[currentDetails.code] : null;
   const needsManualReview = Boolean(detailEligibility?.review);
+  const isEligible = detailEligibility?.state === "satisfied";
+  const satisfiedWithPlan = detailEligibility?.state === "with-plan";
   const corequisitesMet = currentDetails
     ? currentDetails.corequisiteGroups.length
       ? currentDetails.corequisiteGroups.every((group) =>
@@ -1595,24 +1508,26 @@ function App() {
           ? "satisfied"
           : "available";
   const statusLabel = (code: string) =>
-    completed.includes(code) ? "Completed"
-      : planned.includes(code) ? "Planned"
-        : prerequisiteLabel(eligibility[code].state);
+    status(code) === "satisfied"
+      ? eligibility[code].state === "with-plan" ? "Prerequisites satisfied with plan" : "Prerequisites satisfied"
+      : status(code) === "available"
+        ? "Other"
+        : status(code);
 
   return (
     <main className={`app-shell ${view === "search" ? "search-view" : ""}`}>
       <AppHeader
         view={view}
         onReset={resetConstellation}
-        onTutorial={() => {
-          welcomeShown.current = true;
-          setTutorialOpen(true);
-        }}
+        onTutorial={() => setTutorialOpen(true)}
         onCourseSelect={(code) => {
           focusCourse(code, false);
           setSelected(code);
         }}
-        onViewChange={changeView}
+        onViewChange={(nextView) => {
+          if (nextView === "search") setSelected(null);
+          setView(nextView);
+        }}
       />
       <section className="map-workspace" aria-label="Course prerequisite map">
         <div className="progress-card glass-panel" data-tour="progress">
@@ -1622,7 +1537,7 @@ function App() {
               <h2>
                 {requirements[0].done}{" "}
                 {requirements[0].plan > 0 && (
-                  <span className="status-label status-label--planned" style={{ fontSize: 17 }}>+{requirements[0].plan} </span>
+                  <span style={{ color: "#e9bd50", fontSize: 17 }}>+{requirements[0].plan} </span>
                 )}
                 <small>/ {requirements[0].target} credits</small>
               </h2>
@@ -1644,7 +1559,7 @@ function App() {
                   <span>{req.short}</span>
                   <span>
                     <span style={{ color: "#ffffff" }}>{req.done}</span>
-                    {req.plan > 0 && <span className="status-label status-label--planned"> +{req.plan}</span>}
+                    {req.plan > 0 && <span style={{ color: "#e9bd50" }}> +{req.plan}</span>}
                     <span style={{ color: "#d0cecc" }}> / {req.target}</span>
                   </span>
                 </div>
@@ -1719,7 +1634,7 @@ function App() {
               left: "50%",
               top: "50%",
               transform: `translate(calc(-50% + ${(WORLD.width / 2 - initial.x + pan.x) * zoom}px), calc(-50% + ${(WORLD.height / 2 - initial.y + pan.y) * zoom}px)) scale(${zoom})`,
-              transition: "none",
+              transition: drag.current ? "none" : "transform 0.3s ease-out",
             }}
           >
             <svg className="connection-layer" viewBox={`0 0 ${WORLD.width} ${WORLD.height}`}>
@@ -1727,20 +1642,19 @@ function App() {
                 {[
                   { id: "arrow", color: "#7d8ba9" },
                   { id: "arrow-incoming", color: "#62e4f4" },
-                  { id: "arrow-outgoing", color: "#ffb371" },
+                  { id: "arrow-outgoing", color: "#ffa65c" },
                 ].map(({ id, color }) => (
                   <marker
                     key={id}
                     id={id}
                     markerWidth="8"
-                    viewBox="0 0 8 8"
                     markerHeight="8"
                     refX="6"
-                    refY="4"
+                    refY="3"
                     orient="auto"
-                    markerUnits="userSpaceOnUse"
+                    markerUnits="strokeWidth"
                   >
-                    <path d="M0 0 L8 4 L0 8 Z" fill={color} />
+                    <path d="M0,0 L0,6 L7,3 z" fill={color} />
                   </marker>
                 ))}
               </defs>
@@ -1748,7 +1662,12 @@ function App() {
                 const incoming = to === relationshipFocus;
                 const outgoing = from === relationshipFocus;
                 const highlighted = incoming || outgoing;
-                const arrowColor = incoming ? "#62e4f4" : outgoing ? "#ffb371" : undefined;
+                const alpha = layer(from) === 2 || layer(to) === 2 ? 0.22 : 0.46;
+                const arrowColor = incoming
+                  ? `rgba(98, 228, 244, ${alpha})`
+                  : outgoing
+                    ? `rgba(255, 166, 92, ${alpha})`
+                    : undefined;
                 const a = positions[from];
                 const b = positions[to];
                 const dx = b.x - a.x;
@@ -1759,16 +1678,18 @@ function App() {
                 return (
                   <line
                     style={{
-                      opacity: highlighted ? 1 : 0.22,
+                      opacity: from === center || to === center ? 1 : 0.22,
                       stroke: arrowColor,
-                      strokeWidth: highlighted ? 2.5 : 1.2,
+                      transition: "stroke 0.18s ease",
                     }}
                     key={`${from}-${to}`}
                     x1={a.x + (dx / length) * startR}
                     y1={a.y + (dy / length) * startR}
                     x2={b.x - (dx / length) * endR}
                     y2={b.y - (dy / length) * endR}
-                    className={`connection${outgoing ? " connection-dependent" : ""}`}
+                    className={
+                      layer(from) === 2 || layer(to) === 2 ? "connection secondary" : "connection"
+                    }
                     markerEnd={`url(#${incoming ? "arrow-incoming" : outgoing ? "arrow-outgoing" : "arrow"})`}
                   />
                 );
@@ -1782,18 +1703,20 @@ function App() {
                   key={code}
                   data-code={code}
                   data-tour={code === center ? "center" : direct.includes(code) ? "neighbor" : undefined}
-                  className={`course-node layer-${layer(code)} ${nodeStatus === "satisfied" ? "available" : nodeStatus}`}
+                  className={`course-node layer-${layer(code)} ${nodeStatus}`}
                   style={{
-                    transition: "none",
+                    transition:
+                      "left 0.25s ease-out, top 0.25s ease-out, opacity 0.2s, filter 0.2s",
                     left: pos.x,
                     top: pos.y,
                     opacity:
                       code === center || direct.includes(code)
                         ? 1
                         : distances[code] === 2
-                          ? 0.75
-                          : 0.65,
-                    outline: code === center ? "2px solid #fff" : undefined,
+                          ? 0.38
+                          : 0.16,
+                    outline: code === center ? "1px solid rgba(215, 229, 255, 0.65)" : undefined,
+                    filter: code === center ? "brightness(1.25)" : undefined,
                   }}
                   onMouseEnter={() => setHoveredCourse(code)}
                   onMouseLeave={() => setHoveredCourse(null)}
@@ -1808,7 +1731,6 @@ function App() {
                   <span className="node-glow" />
                   <strong>
                     <CourseCode code={code} />
-                    {REQUIRED_COURSES.has(code) && <RequiredStar />}
                   </strong>
                 </button>
               );
@@ -1860,6 +1782,10 @@ function App() {
         <div className="map-footer-controls">
           <div className="legend glass-panel" data-tour="legend">
             <span>
+              <i className="satisfied" />
+              Prerequisites satisfied (with plan)
+            </span>
+            <span>
               <i className="completed" />
               Completed
             </span>
@@ -1878,13 +1804,13 @@ function App() {
                   <span style={{ color: "#62e4f4", fontSize: 14 }} aria-hidden="true">
                     &#8594;
                   </span>{" "}
-                  Prerequisite (solid)
+                  Prerequisite
                 </span>
                 <span className="legend-arrow-key">
-                  <span style={{ color: "#ffb371", fontSize: 14 }} aria-hidden="true">
+                  <span style={{ color: "#ffa65c", fontSize: 14 }} aria-hidden="true">
                     &#8594;
                   </span>{" "}
-                  Dependent (dashed)
+                  Dependent course
                 </span>
           </div>
         </div>
@@ -1915,9 +1841,9 @@ function App() {
               <Icon name="x" />
             </button>
             <div className="detail-topline">
-              {(completed.includes(currentDetails.code) || planned.includes(currentDetails.code)) && (
-                <span className={`status-label status-chip status-label--${status(currentDetails.code)}`}>{statusLabel(currentDetails.code)}</span>
-              )}
+              <span className={`status-chip ${status(currentDetails.code)}`}>
+                {statusLabel(currentDetails.code)}
+              </span>
               <span>
                 {currentDetails.creditsLabel === "1"
                   ? "1 credit"
@@ -1928,75 +1854,91 @@ function App() {
               <CourseCode code={currentDetails.code} />
             </h2>
             <h3>{currentDetails.title}</h3>
-            <p className={`popup-prerequisite status-label status-label--${currentDetails.referenceOnly ? "alternative" : detailEligibility!.state}`}>{currentDetails.referenceOnly ? "Reference only" : prerequisiteLabel(detailEligibility!.state)}</p>
-            <div className="course-actions popup-actions">
-              <button
-                className="course-action primary-action"
-                disabled={
-                  completed.includes(currentDetails.code) || planned.includes(currentDetails.code)
-                }
-                onClick={() => addPlan(currentDetails.code)}
-              >
-                <Icon
-                  name={
-                    planned.includes(currentDetails.code) || completed.includes(currentDetails.code)
-                      ? "check"
-                      : "plus"
-                  }
-                />
-                {completed.includes(currentDetails.code)
-                  ? "Course completed"
-                  : planned.includes(currentDetails.code)
-                    ? "Added to plan"
-                    : "Add to plan"}
-              </button>
-
-              <CompareAction code={currentDetails.code} selected={choices.includes(currentDetails.code)} onToggle={toggleComparison} />
-              {choices[0] && choices[1] && <button className="course-action" onClick={openComparison}>View comparison</button>}
+            <p>{currentDetails.description}</p>
+            <HistoricalStatistics course={currentDetails} />
+            {currentDetails.corequisiteText && (
+              <div className="prereq-row">
+                <span>Corequisites</span>
+                <strong>{currentDetails.corequisiteText}</strong>
+              </div>
+            )}
+            {missingPaths.length > 0 && (
+              <section className="missing-prerequisites" aria-label="Missing prerequisites">
+                <h4>Course prerequisites</h4>
+                <RequirementSummary expression={missingExpression} completed={completed} planned={planned} />
+                <PrerequisiteGroups expression={missingExpression} completed={completed} planned={planned} onSelect={(code) => focusCourse(code, false)} />
+              </section>
+            )}
+            {missingPaths.length === 0 && detailEligibility?.state === "incomplete" && currentDetails.prerequisiteText && currentDetails.prerequisitePaths.length === 0 && (
+              <section className="missing-prerequisites" aria-label="Missing prerequisites">
+                <h4>Missing prerequisites</h4>
+                <p>Review the Academic Calendar source for requirements that could not be separated into course options.</p>
+              </section>
+            )}
+            {detailEligibility?.hasHighSchool && (
+              <p style={{ color: "#e8e6e3", fontSize: 13, lineHeight: 1.55 }}>
+                High school prerequisites are assumed satisfied. Please verify that you meet these
+                requirements.
+              </p>
+            )}
+            <div className={`eligibility ${isEligible || satisfiedWithPlan ? "eligible" : ""}`}>
+              <span className="eligibility-icon">
+                <Icon name={isEligible || satisfiedWithPlan ? "check" : "x"} size={15} />
+              </span>
+              <span>
+                <strong>
+                  {currentDetails.referenceOnly
+                    ? "Reference only"
+                    : isEligible
+                        ? "Prerequisites satisfied"
+                        : satisfiedWithPlan
+                          ? "Prerequisites satisfied with plan"
+                        : "Prerequisites incomplete"}
+                </strong>
+                <small>
+                  {currentDetails.referenceOnly
+                    ? "No current Vancouver course listing"
+                    : isEligible
+                        ? currentDetails.corequisiteText
+                          ? corequisitesMet
+                            ? "Prerequisites met; corequisites completed or planned."
+                            : "Prerequisites met. Listed corequisites still need to be completed or planned."
+                          : "A valid prerequisite pathway is complete"
+                        : satisfiedWithPlan
+                          ? "Requires completion of the planned prerequisites listed above."
+                          : missingPaths.length ? "Complete the missing prerequisite requirements" : "Review the Academic Calendar requirements"}
+                </small>
+              </span>
             </div>
-            <details className="course-disclosure" key={currentDetails.code}>
-              <summary><span className="when-closed">Show details</span><span className="when-open">Hide details</span></summary>
-              <p>{currentDetails.description}</p>
-              <HistoricalStatistics course={currentDetails} />
-              {currentDetails.corequisiteText && (
-                <div className="prereq-row">
-                  <span>Corequisites</span>
-                  <strong>{currentDetails.corequisiteText}</strong>
-                </div>
-              )}
-              {missingPaths.length > 0 && (
-                <section className="missing-prerequisites" aria-label="Missing prerequisites">
-                  <h4>Course prerequisites</h4>
-                  <RequirementSummary expression={missingExpression} completed={completed} planned={planned} />
-                  <PrerequisiteGroups expression={missingExpression} completed={completed} planned={planned} onSelect={(code) => focusCourse(code, false)} />
-                </section>
-              )}
-              {missingPaths.length === 0 && detailEligibility?.state === "incomplete" && currentDetails.prerequisiteText && currentDetails.prerequisitePaths.length === 0 && (
-                <section className="missing-prerequisites" aria-label="Missing prerequisites">
-                  <h4>Missing prerequisites</h4>
-                  <p>Review the Academic Calendar source for requirements that could not be separated into course options.</p>
-                </section>
-              )}
-              {detailEligibility?.hasHighSchool && (
-                <p style={{ color: "#e8e6e3", fontSize: 13, lineHeight: 1.55 }}>
-                  High school prerequisites are assumed satisfied. Please verify that you meet these
-                  requirements.
-                </p>
-              )}
-              {currentDetails.referenceOnly && <p>No current Vancouver course listing.</p>}
-              {currentDetails.corequisiteText && !corequisitesMet && (
-                <p>Listed corequisites still need to be completed or planned.</p>
-              )}
-              {needsManualReview && <p className="additional-requirements">Additional requirements may apply, such as grades, standing or permission. Check the Academic Calendar.</p>}
-              <a
-                className="calendar-source"
-                href={currentDetails.sourceUrl}
-                target="_blank"
-                rel="noreferrer"
-              >
-                UBC Academic Calendar source
-              </a>
-            </details>
+            {needsManualReview && <p className="additional-requirements">Additional requirements may apply, such as grades, standing or permission. Check the Academic Calendar.</p>}
+            <a
+              className="calendar-source"
+              href={currentDetails.sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              UBC Academic Calendar source
+            </a>
+            <button
+              className="plan-button"
+              disabled={
+                completed.includes(currentDetails.code) || planned.includes(currentDetails.code)
+              }
+              onClick={() => addPlan(currentDetails.code)}
+            >
+              <Icon
+                name={
+                  planned.includes(currentDetails.code) || completed.includes(currentDetails.code)
+                    ? "check"
+                    : "plus"
+                }
+              />
+              {completed.includes(currentDetails.code)
+                ? "Course completed"
+                : planned.includes(currentDetails.code)
+                  ? "Added to plan"
+                  : "Add to plan"}
+            </button>
           </article>
         )}
       </section>
@@ -2062,35 +2004,17 @@ function App() {
               </span>
               <h3>Courses planned</h3>
             </div>
-            <div className="taken-heading-actions"><span>{planned.length}</span><button className="taken-add" data-tour="planned-add" aria-label="Add courses planned" onClick={() => setPlanEditorOpen(true)}><Icon name="plus" size={15} /></button></div>
+            <span>{planned.length}</span>
           </div>
           <PlannedCourseList
             planned={planned}
             completed={completed}
             eligibility={eligibility}
-            onAdd={addPlan}
-            expandedCourse={view === "constellation" ? expandedPlanCourse : null}
-            onExpandCourse={setExpandedPlanCourse}
             onSelect={(code) => focusCourse(code, false)}
             onRemove={(code) => setPlanned((items) => items.filter((item) => item !== code))}
           />
         </section>
       </aside>
-      {planEditorOpen && (
-        <PlannedCoursesEditor completed={completed} planned={planned} eligibility={eligibility}
-          onClose={() => setPlanEditorOpen(false)}
-          onSave={(codes) => { addPlannedCourses(codes); setPlanEditorOpen(false); }}
-        />
-      )}
-      {replacement && (
-        <CourseActionDialog title={`Compare ${replacement}`} onClose={() => setReplacement(null)}>
-          <p>Choose which course to replace.</p>
-          <div className="course-actions dialog-actions">
-            {choices.map((code, index) => <button className="course-action" key={code} onClick={() => { setChoice(index, replacement); setReplacement(null); }}>Replace {code}</button>)}
-            <button className="course-action" onClick={() => setReplacement(null)}>Cancel</button>
-          </div>
-        </CourseActionDialog>
-      )}
       {takenEditorOpen && (
         <TakenCoursesEditor
           completed={completed}
@@ -2107,40 +2031,26 @@ function App() {
           planned={planned}
           completed={completed}
           eligibility={eligibility}
-          choices={choices}
-          setChoice={setChoice}
-          toggleComparison={toggleComparison}
-          openComparison={openComparison}
-          openPlanEditor={() => setPlanEditorOpen(true)}
-          expandedPlanCourse={expandedPlanCourse}
-          onExpandPlanCourse={setExpandedPlanCourse}
-          visible={view === "search"}
+          status={status}
           onSelectCourse={(code) => {
-            changeView("constellation");
-            focusCourse(code, false);
+            setView("constellation");
+            if (code === center && mapArea) {
+              setSelected(null);
+              const fitted = fitNeighborhood(code, positions, mapArea, DEFAULT_ZOOM);
+              setPositions(fitted.positions);
+              setPan(fitted.pan);
+              setZoom(fitted.zoom);
+            } else focusCourse(code, false);
           }}
           addPlan={addPlan}
           removePlan={(code) => setPlanned((items) => items.filter((item) => item !== code))}
         />
       </div>
-      {comparisonOpen && (
-        <ComparisonDialog
-          choices={choices}
-          completed={completed}
-          planned={planned}
-          eligibility={eligibility}
-          addPlan={addPlan}
-          onDismiss={() => setComparisonOpen(false)}
-          onSelectCourse={(code) => {
-            changeView("constellation");
-            focusCourse(code, false);
-          }}
-        />
-      )}
       {tutorialOpen && (
         <TutorialOverlay
           view={view}
-          onViewChange={changeView}
+          onViewChange={setView}
+          onComplete={rememberTutorial}
           onDismiss={dismissTutorial}
         />
       )}

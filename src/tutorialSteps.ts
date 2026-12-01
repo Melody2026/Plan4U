@@ -1,3 +1,5 @@
+export const TOUR_STORAGE_KEY = "plan4u-tutorial-dismissed";
+
 export const searchTourStart = 10;
 
 export const tourSteps = [
@@ -17,7 +19,7 @@ export const tourSteps = [
     target: "center",
     title: "View Course Details",
     description:
-      "Click the central course to see its credits, prerequisites, and planning actions. Select Compare to queue it, or use Show details for the description, grades, instructors, and requirements.",
+      "Click the central course to view its description, prerequisite requirements, historical grade average, and instructor information.",
   },
   {
     target: "legend",
@@ -27,11 +29,11 @@ export const tourSteps = [
     keyItems: [
       ["Green", "Completed courses."],
       ["Yellow", "Planned courses."],
-      ["Neutral blue", "Other courses. Open a course to check its prerequisites."],
-      ["White outline", "The course at the centre of the map."],
+      ["Purple", "Courses whose prerequisites are satisfied through completed or planned courses."],
+      ["Blue", "Courses with unsatisfied prerequisites."],
       ["Gold star", "Mandatory courses."],
       ["Cyan arrow", "Points from a prerequisite course toward the course that requires it."],
-      ["Dashed orange arrow", "Points toward a course that depends on the highlighted course."],
+      ["Orange arrow", "Identifies courses that depend on the selected course."],
     ],
   },
   {
@@ -53,10 +55,10 @@ export const tourSteps = [
       "Add courses you have already completed. Plan4U uses this information to evaluate prerequisites and calculate your degree progress.",
   },
   {
-    target: "planned-add",
+    target: "planned",
     title: "Build Your Course Plan",
     description:
-      "Use the plus button beside Courses Planned in either view to search for and add several courses at once. You can plan courses even if you still need to meet their prerequisites.",
+      "Keep track of courses you want to take. Plan4U shows whether their prerequisites are satisfied, depend on other planned courses, or are still missing.",
   },
   {
     target: "progress",
@@ -80,7 +82,7 @@ export const tourSteps = [
     target: "result",
     title: "Understand Course Information",
     description:
-      "Scan the description, historical average, and prerequisite status. Use Show details to read the full description, instructor information, and prerequisite requirements.",
+      "Review course descriptions, historical grade averages, instructors, and prerequisite status. Click an unsatisfied prerequisite status to reveal the detailed requirements.",
   },
   {
     target: "course-code",
@@ -98,6 +100,6 @@ export const tourSteps = [
     target: "compare",
     title: "Compare Courses",
     description:
-      "Use Compare on a result or in a Constellation course popup to fill a comparison slot. You can also use these selectors. Once you have two courses, open their side-by-side comparison.",
+      "Select two courses to compare their information side by side and decide which better suits your academic goals.",
   },
 ];
