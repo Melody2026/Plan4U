@@ -2464,3 +2464,11 @@ i.available {
 .planned-editor .planned-editor-status.incomplete { color: #ffbf8a; }
 .planned-editor .taken-checklist-row input { accent-color: var(--primary-accent, #285fae); }
 .planned-editor .taken-save:disabled { background: #26364a; color: #e8e6e3; }
+
+.planned-course-code,
+.planned-missing-link,
+.popup-prerequisites > summary { cursor: pointer; }
+.planned-missing-link { text-align: left; }
+.popup-prerequisites > summary { color: var(--text-primary, #fff); font-size: 12px; font-weight: 600; }
+.detail-close { position: sticky; top: 0; z-index: 1; height: 0; }
+.detail-close .close-button { top: -2px; right: -2px; }

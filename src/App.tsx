@@ -536,12 +536,16 @@ function PlannedCourseList({
   planned,
   onRemove,
   onSelect,
+  onOpenCourse,
+  onOpenPrerequisites,
   eligibility,
   completed,
 }: {
   planned: string[];
   onRemove: (code: string) => void;
   onSelect: (code: string) => void;
+  onOpenCourse: (code: string) => void;
+  onOpenPrerequisites: (code: string) => void;
   eligibility: Record<string, PrerequisiteStatus>;
   completed: string[];
 }) {
@@ -553,9 +557,12 @@ function PlannedCourseList({
             <i className="status-dot planned" />
             <div className="planned-course-content">
               <div className="planned-course-heading">
-                <button className="planned-course-code" onClick={() => onSelect(code)}><strong><CourseCode code={code} /></strong></button>
+                <button className="planned-course-code" onClick={() => onOpenCourse(code)}><strong><CourseCode code={code} /></strong></button>
                 <span className={`planned-readiness ${eligibility[code].state}`}>
-                  {eligibility[code].state === "satisfied" ? "Ready to take" : eligibility[code].state === "incomplete" ? "Missing prerequisites" : <>
+                  {eligibility[code].state === "satisfied" ? "Ready to take" : eligibility[code].state === "incomplete" ? (
+                    <button className="planned-missing-link" aria-label={`Missing prerequisites for ${code}`}
+                      onClick={() => onOpenPrerequisites(code)}>Missing prerequisites</button>
+                  ) : <>
                     After <PlannedDependencies course={COURSES[code]} completed={completed} planned={planned} onSelect={onSelect} />
                   </>}
                 </span>
@@ -928,6 +935,8 @@ function SearchCompare({
   status,
   onSelectCourse,
   onAddPlanned,
+  onOpenPlannedCourse,
+  onOpenPlannedPrerequisites,
 }: {
   planned: string[];
   completed: string[];
@@ -937,6 +946,8 @@ function SearchCompare({
   status: (code: string) => string;
   onSelectCourse: (code: string) => void;
   onAddPlanned: () => void;
+  onOpenPlannedCourse: (code: string) => void;
+  onOpenPlannedPrerequisites: (code: string) => void;
 }) {
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<string[]>([]);
@@ -1135,7 +1146,7 @@ function SearchCompare({
             <h2>Courses Planned</h2>
             <AddPlannedButton onClick={onAddPlanned} />
           </div>
-          <PlannedCourseList planned={planned} completed={completed} onRemove={removePlan} onSelect={onSelectCourse} eligibility={eligibility} />
+          <PlannedCourseList planned={planned} completed={completed} onRemove={removePlan} onSelect={onSelectCourse} onOpenCourse={onOpenPlannedCourse} onOpenPrerequisites={onOpenPlannedPrerequisites} eligibility={eligibility} />
         </section>
       </div>
       <dialog
@@ -1261,7 +1272,11 @@ function App() {
   const [history, setHistory] = useState<
     { code: string; pan: MapPoint; zoom: number; positions: Record<string, MapPoint> }[]
   >([]);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [popup, setPopup] = useState<{ code: string; mode: "default" | "summary" | "prerequisites" } | null>(null);
+  const selected = popup?.code ?? null;
+  const setSelected = (code: string | null) => setPopup(code ? { code, mode: "default" } : null);
+  const prerequisiteDetailsRef = useRef<HTMLDetailsElement>(null);
+  const scrolledPopup = useRef<typeof popup>(null);
   const courseDetailsRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!selected) return;
@@ -1292,12 +1307,19 @@ function App() {
   const stageRef = useRef<HTMLDivElement>(null);
   const [positions, setPositions] = useState(COURSE_POSITIONS);
   const [mapArea, setMapArea] = useState<MapArea | null>(null);
-  const [popupPlacement, setPopupPlacement] = useState<{ left: number; top: number; width: number; maxHeight: number } | null>(null);
+  const [placement, setPopupPlacement] = useState<{ popup: typeof popup; left: number; top: number; width: number; maxHeight: number } | null>(null);
+  const popupPlacement = placement?.popup === popup ? placement : null;
+  useLayoutEffect(() => {
+    if (popup && courseDetailsRef.current) {
+      courseDetailsRef.current.scrollTop = 0;
+      if (prerequisiteDetailsRef.current) prerequisiteDetailsRef.current.open = popup.mode !== "summary";
+    }
+  }, [popup]);
   useLayoutEffect(() => {
     const stage = stageRef.current;
     const card = courseDetailsRef.current;
     const workspace = stage?.parentElement;
-    if (!selected || !stage || !card || !workspace) return;
+    if (view !== "constellation" || !popup || !stage || !card || !workspace) return;
     const place = () => {
       const bounds = workspace.getBoundingClientRect();
       const header = document.querySelector(".topbar")?.getBoundingClientRect();
@@ -1309,7 +1331,7 @@ function App() {
         const rect = element.getBoundingClientRect();
         return { left: rect.left - bounds.left - margin, right: rect.right - bounds.left + margin, top: rect.top - bounds.top - margin, bottom: rect.bottom - bounds.top + margin };
       });
-      const node = [...stage.querySelectorAll<HTMLElement>(".course-node")].find((element) => element.dataset.code === selected)?.getBoundingClientRect();
+      const node = [...stage.querySelectorAll<HTMLElement>(".course-node")].find((element) => element.dataset.code === popup.code)?.getBoundingClientRect();
       const nodeX = node ? (node.left + node.right) / 2 - bounds.left : bounds.width / 2;
       const nodeY = node ? (node.top + node.bottom) / 2 - bounds.top : bounds.height / 2;
       const radius = node ? node.width / 2 : 0;
@@ -1336,7 +1358,7 @@ function App() {
       });
       candidates.sort((a, b) => Number(b.full) - Number(a.full) || (a.full && b.full && (a.index === 0 || b.index === 0) ? a.index - b.index : 0) || (b.full ? a.distance - b.distance : b.maxHeight - a.maxHeight));
       const best = candidates[0];
-      if (best) setPopupPlacement({ left: best.left, top: best.top, width: best.width, maxHeight: best.maxHeight });
+      if (best) setPopupPlacement({ popup, left: best.left, top: best.top, width: best.width, maxHeight: best.maxHeight });
     };
     place();
     const observer = new ResizeObserver(place);
@@ -1345,7 +1367,14 @@ function App() {
     window.addEventListener("resize", place);
     stage.addEventListener("transitionend", place);
     return () => { observer.disconnect(); window.removeEventListener("resize", place); stage.removeEventListener("transitionend", place); };
-  }, [selected, pan, zoom, positions, mapArea, view, planned, completed]);
+  }, [popup, pan, zoom, positions, mapArea, view, planned, completed]);
+  useLayoutEffect(() => {
+    const card = courseDetailsRef.current;
+    const details = prerequisiteDetailsRef.current;
+    if (popup?.mode !== "prerequisites" || !popupPlacement || !card || !details || scrolledPopup.current === popup) return;
+    scrolledPopup.current = popup;
+    card.scrollTop += details.getBoundingClientRect().top - card.getBoundingClientRect().top - card.clientTop - 8;
+  }, [popup, popupPlacement]);
   useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
@@ -1497,7 +1526,7 @@ function App() {
     });
   };
 
-  const focusCourse = (code: string, showDetails = true) => {
+  const focusCourse = (code: string, showDetails = true, preserveZoom = false) => {
     if (code === center) {
       setSelected(showDetails ? code : null);
       return;
@@ -1510,11 +1539,17 @@ function App() {
     if (mapArea) {
       // Fit the new constellation from the preferred scale, independently of
       // the previous course's automatic fit or the user's manual camera changes.
-      const fitted = fitNeighborhood(code, positions, mapArea, DEFAULT_ZOOM);
+      const fitted = fitNeighborhood(code, positions, mapArea, preserveZoom ? zoom : DEFAULT_ZOOM);
       setPositions(fitted.positions);
       setPan(fitted.pan);
       setZoom(fitted.zoom);
     }
+  };
+
+  const openPlannedCourse = (code: string, mode: "summary" | "prerequisites") => {
+    setView("constellation");
+    focusCourse(code, false, true);
+    setPopup({ code, mode });
   };
 
   const addPlan = (code: string) => {
@@ -1569,7 +1604,7 @@ function App() {
     ];
   }, [completed, planned]);
 
-  const currentDetails = selected ? COURSES[selected] : null;
+  const currentDetails = view === "constellation" && selected ? COURSES[selected] : null;
   const missingPaths = currentDetails ? missingPrerequisitePaths(currentDetails, new Set(completed)) : [];
   const missingExpression = simplifyPrerequisites(missingPaths, new Set());
   const eligibility = useMemo(() => {
@@ -1731,7 +1766,7 @@ function App() {
               left: "50%",
               top: "50%",
               transform: `translate(calc(-50% + ${(WORLD.width / 2 - initial.x + pan.x) * zoom}px), calc(-50% + ${(WORLD.height / 2 - initial.y + pan.y) * zoom}px)) scale(${zoom})`,
-              transition: drag.current ? "none" : "transform 0.3s ease-out",
+              transition: drag.current || (popup && popup.mode !== "default") ? "none" : "transform 0.3s ease-out",
             }}
           >
             <svg className="connection-layer" viewBox={`0 0 ${WORLD.width} ${WORLD.height}`}>
@@ -1802,8 +1837,9 @@ function App() {
                   data-tour={code === center ? "center" : direct.includes(code) ? "neighbor" : undefined}
                   className={`course-node layer-${layer(code)} ${nodeStatus}`}
                   style={{
-                    transition:
-                      "left 0.25s ease-out, top 0.25s ease-out, opacity 0.2s, filter 0.2s",
+                    transition: popup && popup.mode !== "default"
+                      ? "none"
+                      : "left 0.25s ease-out, top 0.25s ease-out, opacity 0.2s, filter 0.2s",
                     left: pos.x,
                     top: pos.y,
                     opacity:
@@ -1930,13 +1966,15 @@ function App() {
               zIndex: 20,
             }}
           >
-            <button
-              className="close-button"
-              onClick={() => setSelected(null)}
-              aria-label="Close course details"
-            >
-              <Icon name="x" />
-            </button>
+            <div className="detail-close">
+              <button
+                className="close-button"
+                onClick={() => setSelected(null)}
+                aria-label="Close course details"
+              >
+                <Icon name="x" />
+              </button>
+            </div>
             <div className="detail-topline">
               <span className={`status-chip ${status(currentDetails.code)}`}>
                 {statusLabel(currentDetails.code)}
@@ -1959,18 +1997,18 @@ function App() {
                 <strong>{currentDetails.corequisiteText}</strong>
               </div>
             )}
-            {missingPaths.length > 0 && (
-              <section className="missing-prerequisites" aria-label="Missing prerequisites">
-                <h4>Course prerequisites</h4>
-                <RequirementSummary expression={missingExpression} completed={completed} planned={planned} />
-                <PrerequisiteGroups expression={missingExpression} completed={completed} planned={planned} onSelect={(code) => focusCourse(code, false)} />
-              </section>
-            )}
-            {missingPaths.length === 0 && detailEligibility?.state === "incomplete" && currentDetails.prerequisiteText && currentDetails.prerequisitePaths.length === 0 && (
-              <section className="missing-prerequisites" aria-label="Missing prerequisites">
-                <h4>Missing prerequisites</h4>
-                <p>Review the Academic Calendar source for requirements that could not be separated into course options.</p>
-              </section>
+            {(missingPaths.length > 0 || detailEligibility?.state === "incomplete") && (
+              <details className="missing-prerequisites popup-prerequisites" ref={prerequisiteDetailsRef}>
+                <summary>Course prerequisites</summary>
+                {missingPaths.length > 0 && missingExpression.type !== "true" ? (
+                  <>
+                    <RequirementSummary expression={missingExpression} completed={completed} planned={planned} />
+                    <PrerequisiteGroups expression={missingExpression} completed={completed} planned={planned} onSelect={(code) => focusCourse(code, false)} />
+                  </>
+                ) : (
+                  <p>{currentDetails.prerequisiteText || "Review the Academic Calendar for prerequisite requirements."}</p>
+                )}
+              </details>
             )}
             {detailEligibility?.hasHighSchool && (
               <p style={{ color: "#e8e6e3", fontSize: 13, lineHeight: 1.55 }}>
@@ -2111,6 +2149,8 @@ function App() {
             completed={completed}
             eligibility={eligibility}
             onSelect={(code) => focusCourse(code, false)}
+            onOpenCourse={(code) => openPlannedCourse(code, "summary")}
+            onOpenPrerequisites={(code) => openPlannedCourse(code, "prerequisites")}
             onRemove={(code) => setPlanned((items) => items.filter((item) => item !== code))}
           />
         </section>
@@ -2137,6 +2177,8 @@ function App() {
       <div className="search-view-content" hidden={view !== "search"}>
         <SearchCompare
           onAddPlanned={() => setPlannedEditorOpen(true)}
+          onOpenPlannedCourse={(code) => openPlannedCourse(code, "summary")}
+          onOpenPlannedPrerequisites={(code) => openPlannedCourse(code, "prerequisites")}
           planned={planned}
           completed={completed}
           eligibility={eligibility}
