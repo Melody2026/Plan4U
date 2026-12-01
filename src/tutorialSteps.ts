@@ -23,9 +23,18 @@ export const tourSteps = [
   },
   {
     target: "legend",
-    title: "Understand Course Colours",
+    title: "Understand Course Colours & Connections",
     description:
-      "Colours indicate whether a course is completed, planned, prerequisite-satisfied, or still requires additional prerequisites. Stars identify mandatory courses.",
+      "Hover over a course to reveal its prerequisite and dependent relationships through these coloured arrows.",
+    keyItems: [
+      ["Green", "Completed courses."],
+      ["Yellow", "Planned courses."],
+      ["Purple", "Courses whose prerequisites are satisfied through completed or planned courses."],
+      ["Blue", "Courses with unsatisfied prerequisites."],
+      ["Gold star", "Mandatory courses."],
+      ["Cyan arrow", "Points from a prerequisite course toward the course that requires it."],
+      ["Orange arrow", "Identifies courses that depend on the selected course."],
+    ],
   },
   {
     target: "toolbar",
@@ -59,9 +68,9 @@ export const tourSteps = [
   },
   {
     target: "search-tab",
-    title: "Discover More Courses",
+    title: "Discover & Compare Courses",
     description:
-      "Switch to Search & Compare to discover courses based on your academic requirements and personal interests.",
+      "Switch to Search & Compare to discover courses based on your academic interests and degree requirements, and compare courses side by side to make informed decisions.",
   },
   {
     target: "search-filters",

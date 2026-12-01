@@ -81,6 +81,7 @@ function place(
   panel: { width: number; height: number },
   viewport: Box,
   obstacles: Box[],
+  pointToFirst: boolean,
 ): Placement | null {
   const maxLeft = viewport.right - margin - panel.width;
   const maxTop = viewport.bottom - margin - panel.height;
@@ -101,7 +102,7 @@ function place(
       const box = { left, top, right: left + panel.width, bottom: top + panel.height };
       if (holes.some((hole) => overlap(box, hole))) return [];
       const obscured = obstacles.reduce((sum, obstacle) => sum + overlap(box, obstacle), 0);
-      return holes.flatMap((hole) => {
+      return (pointToFirst ? holes.slice(0, 1) : holes).flatMap((hole) => {
         const center = midpoint(hole);
         const from = {
           x: clamp(center.x, box.left, box.right),
@@ -139,14 +140,18 @@ function useSpotlight(
     const content = panel.current;
     if (!app || !content) return;
 
+    const addPlanStep = step.target === "add-plan";
     const selector =
       step.target === "neighborhood"
         ? '[data-tour="center"], [data-tour="neighbor"]'
-        : `[data-tour="${step.target}"]`;
-    const collectMultiple = step.target === "neighborhood" || step.target === "search-filters";
+        : addPlanStep
+          ? '[data-tour="add-plan"], [data-tour="search-planned"]'
+          : `[data-tour="${step.target}"]`;
+    const collectMultiple =
+      step.target === "neighborhood" || step.target === "search-filters" || addPlanStep;
     const resultStep = ["result", "course-code", "add-plan"].includes(step.target);
     const obstaclesSelector =
-      ".topbar, .map-label, .progress-card, .map-toolbar, .legend, .sidebar-header, .sc-compare";
+      ".topbar, .map-label, .progress-card, .map-toolbar, .legend, .sidebar-header, .sc-compare, .sc-planned";
     let frame = 0;
     let fallback = 0;
     let sampled: string | undefined;
@@ -206,9 +211,16 @@ function useSpotlight(
         return;
       }
 
-      if (resultStep && !scrolled && targets[0]?.getClientRects().length) {
+      const primary = targets[0];
+      if (
+        resultStep &&
+        !scrolled &&
+        primary &&
+        primary.dataset.tour === step?.target &&
+        primary.getClientRects().length
+      ) {
         scrolled = true;
-        revealResult(targets[0]);
+        revealResult(primary);
       }
 
       const viewport = {
@@ -217,9 +229,13 @@ function useSpotlight(
         right: document.documentElement.clientWidth,
         bottom: document.documentElement.clientHeight,
       };
-      const visible = targets.flatMap((element) => getHole(element, viewport) ?? []);
+      const measuredHoles = targets.map((element) => getHole(element, viewport));
+      const visible = measuredHoles.filter((hole) => hole !== null);
       const holes = collectMultiple ? visible : visible.slice(0, 1);
-      if (!holes.length) {
+      if (
+        !holes.length ||
+        (addPlanStep && (primary?.dataset.tour !== "add-plan" || !measuredHoles[0]))
+      ) {
         waitForTarget();
         return;
       }
@@ -237,7 +253,7 @@ function useSpotlight(
         return;
       }
 
-      const next = place(holes, size, viewport, obstacles);
+      const next = place(holes, size, viewport, obstacles, addPlanStep);
       if (!next) {
         waitForTarget();
         return;
@@ -302,6 +318,7 @@ function ScreenContent({
   const heading = useRef<HTMLHeadingElement>(null);
   const numbered = typeof screen === "number";
   const step = numbered ? tourSteps[screen] : undefined;
+  const keyItems = step?.keyItems;
   const { placement, unavailable } = useSpotlight(step, panel, revealResult);
   const ready = !step || Boolean(placement) || unavailable;
   const last = tourSteps.length - 1;
@@ -379,7 +396,7 @@ function ScreenContent({
       </svg>
       <section
         ref={panel}
-        className={`tour-panel ${step ? "tour-panel-step" : ""} ${placement ? "" : "tour-panel-centered"}`}
+        className={`tour-panel ${step ? "tour-panel-step" : ""} ${keyItems ? "tour-panel-key" : ""} ${placement ? "" : "tour-panel-centered"}`}
         aria-hidden={!ready}
         style={{
           left: placement?.left,
@@ -406,6 +423,15 @@ function ScreenContent({
           <h2 id="tour-title" ref={heading} tabIndex={-1}>
             {title}
           </h2>
+          {keyItems && (
+            <ul className="tour-key">
+              {keyItems.map(([label, detail]) => (
+                <li key={label}>
+                  <strong>{label}:</strong> {detail}
+                </li>
+              ))}
+            </ul>
+          )}
           <p>{description}</p>
           {unavailable && (
             <p className="tour-note">This control can’t be highlighted in the current view.</p>

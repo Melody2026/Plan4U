@@ -1003,10 +1003,6 @@ function SearchCompare({
         </div>
       </section>
       <div className="sc-right">
-        <section className="sc-panel sc-planned">
-          <h2>Planned Courses</h2>
-          <PlannedCourseList planned={planned} completed={completed} onRemove={removePlan} onSelect={onSelectCourse} eligibility={eligibility} />
-        </section>
         <section className="sc-panel sc-compare" data-tour="compare">
           <h2>Compare Courses</h2>
           {choices.map((value, index) => (
@@ -1040,6 +1036,10 @@ function SearchCompare({
           >
             Compare
           </button>
+        </section>
+        <section className="sc-panel sc-planned" data-tour="search-planned">
+          <h2>Courses Planned</h2>
+          <PlannedCourseList planned={planned} completed={completed} onRemove={removePlan} onSelect={onSelectCourse} eligibility={eligibility} />
         </section>
       </div>
       <dialog

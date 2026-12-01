@@ -560,7 +560,7 @@
 }
 .sc-right {
   display: grid;
-  grid-template-rows: minmax(180px, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 16px;
   min-height: 0;
 }
@@ -1326,7 +1326,7 @@
 .legend {
   display: flex;
   justify-self: start;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   width: 100%;
@@ -2377,6 +2377,21 @@
   flex-direction: column;
   height: min(196px, calc(100% - 24px));
   overflow: hidden;
+}
+
+.tour-panel-key {
+  height: min(360px, 65vh, calc(100% - 24px));
+}
+
+.tour-key {
+  margin: 0 0 8px;
+  color: #c1cde0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.tour-key li + li {
+  margin-top: 3px;
 }
 
 .tour-copy {
