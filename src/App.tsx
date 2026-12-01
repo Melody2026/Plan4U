@@ -664,7 +664,7 @@ function RequirementSummary({ expression, completed, planned }: { expression: Pr
   return <p className="requirement-summary">{covered} of {groups.length} course requirement groups covered</p>;
 }
 
-function SearchPrerequisiteStatus({ course, evaluation, completed, planned, onSelect }: { course: Course; evaluation: PrerequisiteStatus; completed: string[]; planned: string[]; onSelect: (code: string) => void }) {
+function SearchPrerequisiteStatus({ course, evaluation, completed, planned, onSelect, active = true }: { course: Course; evaluation: PrerequisiteStatus; completed: string[]; planned: string[]; onSelect: (code: string) => void; active?: boolean }) {
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -675,14 +675,14 @@ function SearchPrerequisiteStatus({ course, evaluation, completed, planned, onSe
     document.addEventListener("pointerdown", dismiss);
     return () => document.removeEventListener("pointerdown", dismiss);
   }, [open]);
-  useEffect(() => { if (evaluation.state !== "incomplete") setOpen(false); }, [evaluation.state]);
+  useEffect(() => { if (!active || evaluation.state !== "incomplete") setOpen(false); }, [active, evaluation.state]);
   const label = evaluation.state === "satisfied" ? "Prerequisites satisfied" : evaluation.state === "with-plan" ? "Satisfied with planned courses" : "Prerequisites not satisfied";
   const paths = open ? missingPrerequisitePaths(course, new Set(completed)) : [];
   const expression = paths.length ? simplifyPrerequisites(paths, new Set([...completed, ...planned])) : null;
   return <div className={`sc-prerequisite-status ${evaluation.state}`} ref={container}>
     {evaluation.state === "incomplete" ? <button className="sc-prerequisite-toggle" aria-expanded={open} onClick={() => setOpen((value) => !value)}>{label}</button> : <span>{label}</span>}
     {evaluation.state === "with-plan" && evaluation.plannedContributors.length > 0 && <div className="sc-prerequisite-dependencies">Depends on: {evaluation.plannedContributors.map((code, index) => <span key={code}>{index > 0 && ", "}{COURSES[code] ? <button onClick={() => onSelect(code)}>{code}</button> : code}</span>)}</div>}
-    {open && <div className="sc-prerequisite-details">
+    {active && open && <div className="sc-prerequisite-details">
       {expression && expression.type !== "true" ? <PrerequisiteGroups expression={expression} completed={completed} planned={planned} onSelect={onSelect} /> : <span>Review the Academic Calendar for prerequisite details.</span>}
     </div>}
   </div>;
@@ -690,7 +690,16 @@ function SearchPrerequisiteStatus({ course, evaluation, completed, planned, onSe
 
 const WORLD = { width: 4800, height: 3600 };
 const DEFAULT_ZOOM = 0.9;
-const INITIAL_COMPLETED = ["CPSC 110", "MATH 100", "ENGL 110"];
+const INITIAL_COMPLETED = [
+  "CPSC 110",
+  "MATH 100",
+  "ENGL 110",
+  "APSC 160",
+  "PSYC 218",
+  "PSYC 278",
+  "COMM 337",
+  "ECON 325",
+];
 const INITIAL_PLANNED = ["CPSC 210", "MATH 101"];
 const INITIAL_NEXT_STEPS = new Set(
   COURSE_LIST.filter(
@@ -927,6 +936,7 @@ const SEARCH_FILTERS = [
 ];
 
 function SearchCompare({
+  active,
   planned,
   completed,
   addPlan,
@@ -938,6 +948,7 @@ function SearchCompare({
   onOpenPlannedCourse,
   onOpenPlannedPrerequisites,
 }: {
+  active: boolean;
   planned: string[];
   completed: string[];
   addPlan: (code: string) => void;
@@ -989,10 +1000,16 @@ function SearchCompare({
     }
     return a.code.localeCompare(b.code, undefined, { numeric: true });
   });
-  useEffect(() => {
-    if (comparison) dialog.current?.showModal();
-    else dialog.current?.close();
-  }, [comparison]);
+  useLayoutEffect(() => {
+    if (!active) {
+      setComparison(null);
+      return;
+    }
+    const modal = dialog.current;
+    if (!comparison || !modal) return;
+    modal.showModal();
+    return () => modal.close();
+  }, [active, comparison]);
   const resolveChoice = (value: string) =>
     COURSE_LIST.find((c) => c.code.toLowerCase() === value.trim().toLowerCase());
   const chosen = choices.map(resolveChoice);
@@ -1095,7 +1112,7 @@ function SearchCompare({
                   <span key={topic}>{topic}</span>
                 ))}
               </div>
-              <SearchPrerequisiteStatus course={course} evaluation={eligibility[course.code]} completed={completed} planned={planned} onSelect={onSelectCourse} />
+              <SearchPrerequisiteStatus active={active} course={course} evaluation={eligibility[course.code]} completed={completed} planned={planned} onSelect={onSelectCourse} />
               {eligibility[course.code].review && <p className="sc-footnote">Additional requirements may apply; check the Academic Calendar.</p>}
             </article>
           ))}
@@ -1149,7 +1166,7 @@ function SearchCompare({
           <PlannedCourseList planned={planned} completed={completed} onRemove={removePlan} onSelect={onSelectCourse} onOpenCourse={onOpenPlannedCourse} onOpenPrerequisites={onOpenPlannedPrerequisites} eligibility={eligibility} />
         </section>
       </div>
-      <dialog
+      {active && comparison && <dialog
         ref={dialog}
         className="sc-dialog"
         onClose={() => setComparison(null)}
@@ -1252,7 +1269,7 @@ function SearchCompare({
             </div>
           </>
         )}
-      </dialog>
+      </dialog>}
     </div>
   );
 }
@@ -1266,7 +1283,7 @@ function App() {
     }
   });
   const [view, setView] = useState<"constellation" | "search">("constellation");
-  const [completed, setCompleted] = useState([...INITIAL_COMPLETED]);
+  const [completed, setCompleted] = useState(() => [...INITIAL_COMPLETED]);
   const [planned, setPlanned] = useState([...INITIAL_PLANNED]);
   const [center, setCenter] = useState("CPSC 110");
   const [history, setHistory] = useState<
@@ -1300,6 +1317,14 @@ function App() {
   const [hoveredCourse, setHoveredCourse] = useState<string | null>(null);
   const [takenEditorOpen, setTakenEditorOpen] = useState(false);
   const [plannedEditorOpen, setPlannedEditorOpen] = useState(false);
+  const changeView = (nextView: typeof view) => {
+    if (nextView === view) return;
+    setSelected(null);
+    setHoveredCourse(null);
+    setTakenEditorOpen(false);
+    setPlannedEditorOpen(false);
+    setView(nextView);
+  };
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const drag = useRef<{ x: number; y: number; px: number; py: number; moved: boolean; hadPopup: boolean } | null>(null);
@@ -1307,6 +1332,7 @@ function App() {
   const stageRef = useRef<HTMLDivElement>(null);
   const [positions, setPositions] = useState(COURSE_POSITIONS);
   const [mapArea, setMapArea] = useState<MapArea | null>(null);
+  const fittedViewport = useRef<{ width: number; height: number } | null>(null);
   const [placement, setPopupPlacement] = useState<{ popup: typeof popup; left: number; top: number; width: number; maxHeight: number } | null>(null);
   const popupPlacement = placement?.popup === popup ? placement : null;
   useLayoutEffect(() => {
@@ -1377,9 +1403,10 @@ function App() {
   }, [popup, popupPlacement]);
   useLayoutEffect(() => {
     const stage = stageRef.current;
-    if (!stage) return;
+    if (view !== "constellation" || !stage) return;
     const measure = () => {
       const workspace = stage.parentElement!;
+      if (workspace.hidden) return;
       const workspaceBounds = workspace.getBoundingClientRect();
       const legend = workspace.querySelector<HTMLElement>(".legend");
       if (legend) {
@@ -1427,9 +1454,12 @@ function App() {
       .forEach((panel) => observer.observe(panel));
     measure();
     return () => observer.disconnect();
-  }, []);
+  }, [view]);
   useLayoutEffect(() => {
     if (!mapArea) return;
+    const { width, height } = mapArea;
+    if (fittedViewport.current?.width === width && fittedViewport.current.height === height) return;
+    fittedViewport.current = { width, height };
     const fitted = fitNeighborhood(center, positions, mapArea, zoom);
     setPositions(fitted.positions);
     setPan(fitted.pan);
@@ -1506,7 +1536,7 @@ function App() {
     setZoom(previous.zoom);
   };
   const resetConstellation = () => {
-    setView("constellation");
+    changeView("constellation");
     setCenter("CPSC 110");
     setHistory([]);
     setSelected(null);
@@ -1547,7 +1577,7 @@ function App() {
   };
 
   const openPlannedCourse = (code: string, mode: "summary" | "prerequisites") => {
-    setView("constellation");
+    changeView("constellation");
     focusCourse(code, false, true);
     setPopup({ code, mode });
   };
@@ -1656,12 +1686,9 @@ function App() {
           focusCourse(code, false);
           setSelected(code);
         }}
-        onViewChange={(nextView) => {
-          if (nextView === "search") setSelected(null);
-          setView(nextView);
-        }}
+        onViewChange={changeView}
       />
-      <section className="map-workspace" aria-label="Course prerequisite map">
+      <section className="map-workspace" hidden={view !== "constellation"} aria-label="Course prerequisite map">
         <div className="progress-card glass-panel" data-tour="progress">
           <div className="panel-heading">
             <div>
@@ -2078,7 +2105,7 @@ function App() {
         )}
       </section>
 
-      <aside className="sidebar">
+      {view === "constellation" && <aside className="sidebar">
         <div className="sidebar-header">
           <div>
             <h2>Course plan</h2>
@@ -2154,7 +2181,7 @@ function App() {
             onRemove={(code) => setPlanned((items) => items.filter((item) => item !== code))}
           />
         </section>
-      </aside>
+      </aside>}
       {plannedEditorOpen && (
         <PlannedCoursesEditor completed={completed} planned={planned} eligibility={eligibility}
           onCancel={() => setPlannedEditorOpen(false)}
@@ -2176,6 +2203,7 @@ function App() {
       )}
       <div className="search-view-content" hidden={view !== "search"}>
         <SearchCompare
+          active={view === "search"}
           onAddPlanned={() => setPlannedEditorOpen(true)}
           onOpenPlannedCourse={(code) => openPlannedCourse(code, "summary")}
           onOpenPlannedPrerequisites={(code) => openPlannedCourse(code, "prerequisites")}
@@ -2184,7 +2212,7 @@ function App() {
           eligibility={eligibility}
           status={status}
           onSelectCourse={(code) => {
-            setView("constellation");
+            changeView("constellation");
             if (code === center && mapArea) {
               setSelected(null);
               const fitted = fitNeighborhood(code, positions, mapArea, DEFAULT_ZOOM);
@@ -2200,7 +2228,7 @@ function App() {
       {tutorialOpen && (
         <TutorialOverlay
           view={view}
-          onViewChange={setView}
+          onViewChange={changeView}
           onComplete={rememberTutorial}
           onDismiss={dismissTutorial}
         />

@@ -275,20 +275,13 @@
   color: #b8d3ff;
   background: #142744;
 }
-.search-view .map-workspace > :not(.topbar),
-.search-view .sidebar {
-  visibility: hidden;
-  pointer-events: none;
-}
-.search-view .map-workspace {
-  overflow: visible;
-}
 .search-view-content {
   position: absolute;
   inset: 82px 0 0;
   z-index: 10;
   background: #070b13;
 }
+.map-workspace[hidden],
 .search-view-content[hidden] {
   display: none;
 }
