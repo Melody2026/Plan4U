@@ -309,22 +309,22 @@
   min-height: 0;
   min-width: 0;
 }
-.search-compare h1,
-.search-compare h2,
-.search-compare h3 {
+:is(.search-compare, .sc-dialog) h1,
+:is(.search-compare, .sc-dialog) h2,
+:is(.search-compare, .sc-dialog) h3 {
   font-family: "Space Grotesk", sans-serif;
 }
-.search-compare h1 {
+:is(.search-compare, .sc-dialog) h1 {
   font-size: 25px;
   font-weight: 600;
   margin: 3px 0 6px;
 }
-.search-compare h2 {
+:is(.search-compare, .sc-dialog) h2 {
   font-size: 19px;
   font-weight: 600;
   margin: 3px 0 6px;
 }
-.search-compare p {
+:is(.search-compare, .sc-dialog) p {
   color: #8d9bb2;
   font-size: 12px;
   line-height: 1.6;
@@ -596,7 +596,7 @@
   opacity: 0.4;
   cursor: default;
 }
-.search-compare .sc-footnote {
+:is(.search-compare, .sc-dialog) .sc-footnote {
   font-size: 10px;
   color: #73859f;
   margin-top: 10px;
@@ -1824,13 +1824,13 @@ i.available {
 .view-tabs button {
   font-size: 14px;
 }
-.search-compare h1 {
+:is(.search-compare, .sc-dialog) h1 {
   font-size: 28px;
 }
-.search-compare h2 {
+:is(.search-compare, .sc-dialog) h2 {
   font-size: 20px;
 }
-.search-compare p {
+:is(.search-compare, .sc-dialog) p {
   color: #a2b0c4;
   font-size: 14px;
   line-height: 1.6;
@@ -1902,7 +1902,7 @@ i.available {
 .sc-compare-button {
   font-size: 14px;
 }
-.search-compare .sc-footnote {
+:is(.search-compare, .sc-dialog) .sc-footnote {
   color: #8fa0b8;
   font-size: 12px;
   line-height: 1.5;
@@ -2087,7 +2087,7 @@ i.available {
 .brand-name, .panel-heading h2, .degree-badge, .map-label h1,
 .sidebar-header h2, .section-title h3, .course-link strong,
 .detail-card h2, .detail-card h3, .course-fact > strong,
-.search-compare h1, .search-compare h2, .search-compare h3,
+:is(.search-compare, .sc-dialog) h1, :is(.search-compare, .sc-dialog) h2, :is(.search-compare, .sc-dialog) h3,
 .sc-course-heading h2 > span + span, .sc-comparison-grid h2,
 .sc-comparison-grid h3, .taken-dialog-heading h2,
 .taken-checklist-row strong, .global-course-options button {
@@ -2098,9 +2098,9 @@ i.available {
 .map-label p, .legend, .detail-topline, .detail-card > p,
 .prereq-row span, .prereq-row strong, .eligibility small,
 .course-link small, .empty-state, .section-title > span,
-.search-compare p, .sc-results-bar, .sc-choice,
+:is(.search-compare, .sc-dialog) p, .sc-results-bar, .sc-choice,
 .sc-course .sc-description, .search-compare .sc-course-status,
-.sc-course .sc-tags span, .sc-tags span, .search-compare .sc-footnote,
+.sc-course .sc-tags span, .sc-tags span, :is(.search-compare, .sc-dialog) .sc-footnote,
 .sc-empty, .sc-comparison-grid dt, .sc-comparison-grid dd,
 .course-fact > span, .global-course-options small, .global-course-options p,
 .taken-heading-actions, .taken-checklist h3, .taken-checklist-row > span,
@@ -2181,7 +2181,7 @@ i.available {
 .sc-course.is-compared { background: #213a56; }
 .search-compare .sc-course-status-incomplete { color: #d6b9ff; }
 .search-compare .sc-course-status-with-plan { color: #d6b9ff; }
-.search-compare .sc-prerequisite-status { margin-top: 5px; font-size: 13px; line-height: 1.5; }
+:is(.search-compare, .sc-dialog) .sc-prerequisite-status { margin-top: 5px; font-size: 13px; line-height: 1.5; }
 .sc-prerequisite-toggle { color: inherit; cursor: pointer; text-align: left; }
 .sc-prerequisite-toggle:hover, .sc-prerequisite-dependencies button:hover { text-decoration: underline; }
 .sc-prerequisite-dependencies { color: #d0cecc; font-size: 11px; }
@@ -2208,7 +2208,7 @@ i.available {
 .brand-subtitle, .term-pill, .eyebrow, .panel-heading h2 small,
 .progress-key, .detail-topline, .section-title > span,
 .sc-results-bar, .sc-tags span, .sc-course .sc-tags span,
-.search-compare .sc-footnote, .sc-comparison-grid dt,
+:is(.search-compare, .sc-dialog) .sc-footnote, .sc-comparison-grid dt,
 .course-fact > span, .taken-heading-actions, .taken-actions > span {
   color: #d0cecc;
 }
