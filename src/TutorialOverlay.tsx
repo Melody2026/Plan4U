@@ -462,12 +462,10 @@ function ScreenContent({
 export function TutorialOverlay({
   view,
   onViewChange,
-  onComplete,
   onDismiss,
 }: {
   view: View;
   onViewChange: (view: View) => void;
-  onComplete: () => void;
   onDismiss: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -512,7 +510,6 @@ export function TutorialOverlay({
       restoreResults();
       onViewChange(nextView);
     }
-    if (next === "complete") onComplete();
     setScreen(next);
   };
   const dismiss = () => {

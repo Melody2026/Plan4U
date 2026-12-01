@@ -1,5 +1,3 @@
-export const TOUR_STORAGE_KEY = "plan4u-tutorial-dismissed";
-
 export const searchTourStart = 10;
 
 export const tourSteps = [

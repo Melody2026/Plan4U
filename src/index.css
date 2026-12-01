@@ -2517,3 +2517,28 @@ i.available {
 .status-label--alternative {
   color: var(--status-neutral-text);
 }
+
+.planned-prerequisite-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+}
+.planned-prerequisite-toggle:hover { text-decoration: underline; }
+.planned-prerequisite-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.shared-planned-list .list-item:has(> .planned-prerequisites) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.planned-prerequisites {
+  grid-column: 1 / -1;
+  margin: 0 8px 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--app-border);
+}
+.planned-prerequisites .missing-course { flex-wrap: wrap; }
+.planned-prerequisites .missing-course .prerequisite-add {
+  flex: 0 0 25px;
+  padding: 0;
+  color: var(--app-focus);
+}
