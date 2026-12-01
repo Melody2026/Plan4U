@@ -4,6 +4,16 @@ import { COURSE_LIST, COURSES, type Course } from "./data/courses";
 import { inferCompletedPrerequisites } from "./completedPrerequisites";
 import { simplifyPrerequisites, type PrerequisiteExpression } from "./prerequisiteSimplification.js";
 import { evaluatePrerequisites, evaluateWithPlan, hasUnresolvedChain, type PrerequisiteStatus } from "./prerequisiteEvaluation.js";
+import { TutorialOverlay, type TutorialScreen } from "./TutorialOverlay";
+import { searchTourStart, TOUR_STORAGE_KEY } from "./tutorialSteps";
+
+function rememberTutorial() {
+  try {
+    localStorage.setItem(TOUR_STORAGE_KEY, "true");
+  } catch {
+    // The tutorial still closes when storage is unavailable.
+  }
+}
 
 const REQUIRED_COURSES = new Set([
   "CPSC 210",
@@ -154,6 +164,7 @@ function GlobalCourseSearch({ onSelect }: { onSelect: (code: string) => void }) 
   return (
     <div
       className="global-course-search"
+      data-tour="global-search"
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
@@ -385,11 +396,13 @@ function AppHeader({
   onViewChange,
   onCourseSelect,
   onReset,
+  onTutorial,
 }: {
   view: "constellation" | "search";
   onViewChange: (view: "constellation" | "search") => void;
   onCourseSelect: (code: string) => void;
   onReset: () => void;
+  onTutorial: () => void;
 }) {
   return (
     <header className="topbar">
@@ -413,6 +426,7 @@ function AppHeader({
             Constellation
           </button>
           <button
+            data-tour="search-tab"
             aria-current={view === "search" ? "page" : undefined}
             onClick={() => onViewChange("search")}
           >
@@ -422,6 +436,7 @@ function AppHeader({
         </nav>
       </div>
       {view === "constellation" && <GlobalCourseSearch onSelect={onCourseSelect} />}
+      <button className="tour-help" type="button" aria-label="How to use Plan4U" title="How to use Plan4U" onClick={onTutorial}>?</button>
     </header>
   );
 }
@@ -821,6 +836,7 @@ function SearchCompare({
   eligibility,
   status,
   onSelectCourse,
+  touring,
 }: {
   planned: string[];
   completed: string[];
@@ -829,14 +845,17 @@ function SearchCompare({
   eligibility: Record<string, PrerequisiteStatus>;
   status: (code: string) => string;
   onSelectCourse: (code: string) => void;
+  touring: boolean;
 }) {
-  const [search, setSearch] = useState("");
-  const [filters, setFilters] = useState<string[]>([]);
+  const [searchQuery, setSearch] = useState("");
+  const [selectedFilters, setFilters] = useState<string[]>([]);
   const [sort, setSort] = useState("relevance");
   const [choices, setChoices] = useState<[string, string]>(["", ""]);
   const [comparison, setComparison] = useState<[string, string] | null>(null);
   const [expandedDescriptions, setExpandedDescriptions] = useState<Set<string>>(new Set());
   const dialog = useRef<HTMLDialogElement>(null);
+  const search = touring ? "" : searchQuery;
+  const filters = touring ? [] : selectedFilters;
   const terms = interestTerms(search);
   const matchesFilter = (course: Course, filter: string) => {
     if (filter.startsWith("CPSC "))
@@ -877,9 +896,13 @@ function SearchCompare({
   const resolveChoice = (value: string) =>
     COURSE_LIST.find((c) => c.code.toLowerCase() === value.trim().toLowerCase());
   const chosen = choices.map(resolveChoice);
+  const exampleCode = touring
+    ? (results.find((course) => !completed.includes(course.code) && !planned.includes(course.code)) ?? results[0])?.code
+    : undefined;
   const planButton = (code: string) => (
     <button
       className="sc-plan"
+      data-tour={code === exampleCode ? "add-plan" : undefined}
       disabled={completed.includes(code) || planned.includes(code)}
       onClick={() => addPlan(code)}
     >
@@ -894,7 +917,7 @@ function SearchCompare({
     <div className="search-compare">
       <section className="sc-panel sc-search" aria-label="Search courses">
         <h1>Search Courses</h1>
-        <label className="sc-search-input">
+        <label className="sc-search-input" data-tour="search-filters">
           <Icon name="search" />
           <input
             aria-label="Search all courses"
@@ -903,7 +926,7 @@ function SearchCompare({
             onChange={(e) => setSearch(e.target.value)}
           />
         </label>
-        <div className="sc-filters" aria-label="Degree requirement filters">
+        <div className="sc-filters" data-tour="search-filters" aria-label="Degree requirement filters">
           {SEARCH_FILTERS.map((filter) => (
             <button
               key={filter}
@@ -936,10 +959,10 @@ function SearchCompare({
         </div>
         <div className="sc-results">
           {results.map((course) => (
-            <article className={`sc-course${planned.includes(course.code) ? " is-planned" : ""}${completed.includes(course.code) ? " is-completed" : ""}${chosen.some((choice) => choice?.code === course.code) ? " is-compared" : ""}`} key={course.code}>
+            <article className={`sc-course${planned.includes(course.code) ? " is-planned" : ""}${completed.includes(course.code) ? " is-completed" : ""}${chosen.some((choice) => choice?.code === course.code) ? " is-compared" : ""}`} key={course.code} data-tour={course.code === exampleCode ? "result" : undefined}>
               <div className="sc-course-heading">
                 <h2>
-                  <span><button className="sc-course-navigation" onClick={() => onSelectCourse(course.code)}><CourseCode code={course.code} /></button></span>
+                  <span><button className="sc-course-navigation" data-tour={course.code === exampleCode ? "course-code" : undefined} onClick={() => onSelectCourse(course.code)}><CourseCode code={course.code} /></button></span>
                   <span>{course.title}</span>
                 </h2>
                 {planButton(course.code)}
@@ -989,7 +1012,7 @@ function SearchCompare({
           <h2>Planned Courses</h2>
           <PlannedCourseList planned={planned} completed={completed} onRemove={removePlan} onSelect={onSelectCourse} eligibility={eligibility} />
         </section>
-        <section className="sc-panel sc-compare">
+        <section className="sc-panel sc-compare" data-tour="compare">
           <h2>Compare Courses</h2>
           {choices.map((value, index) => (
             <label className={`sc-choice${chosen[index] ? " is-selected" : ""}`} key={index}>
@@ -1133,6 +1156,13 @@ function SearchCompare({
 }
 
 function App() {
+  const [tutorial, setTutorial] = useState<TutorialScreen | null>(() => {
+    try {
+      return localStorage.getItem(TOUR_STORAGE_KEY) ? null : "welcome";
+    } catch {
+      return "welcome";
+    }
+  });
   const [view, setView] = useState<"constellation" | "search">("constellation");
   const [completed, setCompleted] = useState([...INITIAL_COMPLETED]);
   const [planned, setPlanned] = useState([...INITIAL_PLANNED]);
@@ -1367,6 +1397,20 @@ function App() {
     }
   };
 
+  const changeTutorial = (screen: TutorialScreen) => {
+    if (screen === "complete") rememberTutorial();
+    if (screen === 0 || screen === "complete") resetConstellation();
+    else if (typeof screen === "number") setView(screen >= searchTourStart ? "search" : "constellation");
+    setTutorial(screen);
+  };
+  const dismissTutorial = () => {
+    rememberTutorial();
+    setTutorial(null);
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLButtonElement>(".tour-help")?.focus({ preventScroll: true });
+    });
+  };
+
   const focusCourse = (code: string, showDetails = true) => {
     if (code === center) {
       setSelected(showDetails ? code : null);
@@ -1486,6 +1530,7 @@ function App() {
       <AppHeader
         view={view}
         onReset={resetConstellation}
+        onTutorial={() => setTutorial("welcome")}
         onCourseSelect={(code) => {
           focusCourse(code, false);
           setSelected(code);
@@ -1496,7 +1541,7 @@ function App() {
         }}
       />
       <section className="map-workspace" aria-label="Course prerequisite map">
-        <div className="progress-card glass-panel">
+        <div className="progress-card glass-panel" data-tour="progress">
           <div className="panel-heading">
             <div>
               <span className="eyebrow">Degree progress</span>
@@ -1668,6 +1713,7 @@ function App() {
                 <button
                   key={code}
                   data-code={code}
+                  data-tour={code === center ? "center" : direct.includes(code) ? "neighbor" : undefined}
                   className={`course-node layer-${layer(code)} ${nodeStatus}`}
                   style={{
                     transition:
@@ -1713,7 +1759,7 @@ function App() {
           </p>
         </div>
 
-        <div className="map-toolbar">
+        <div className="map-toolbar" data-tour="toolbar">
                 <div className="map-controls glass-panel">
                   <button
                     disabled={!history.length}
@@ -1745,7 +1791,7 @@ function App() {
         </div>
 
         <div className="map-footer-controls">
-          <div className="legend glass-panel">
+          <div className="legend glass-panel" data-tour="legend">
             <span>
               <i className="satisfied" />
               Prerequisites satisfied (with plan)
@@ -1926,6 +1972,7 @@ function App() {
               <span>{completed.length}</span>
               <button
                 className="taken-add"
+                data-tour="taken"
                 aria-label="Add courses taken"
                 onClick={() => setTakenEditorOpen(true)}
               >
@@ -1960,7 +2007,7 @@ function App() {
             ))}
           </div>
         </section>
-        <section className="list-section planned-section">
+        <section className="list-section planned-section" data-tour="planned">
           <div className="section-title">
             <div>
               <span className="section-icon yellow">
@@ -1992,6 +2039,7 @@ function App() {
       )}
       <div className="search-view-content" hidden={view !== "search"}>
         <SearchCompare
+          touring={typeof tutorial === "number" && tutorial >= searchTourStart}
           planned={planned}
           completed={completed}
           eligibility={eligibility}
@@ -2010,6 +2058,9 @@ function App() {
           removePlan={(code) => setPlanned((items) => items.filter((item) => item !== code))}
         />
       </div>
+      {tutorial !== null && (
+        <TutorialOverlay screen={tutorial} onStep={changeTutorial} onDismiss={dismissTutorial} />
+      )}
     </main>
   );
 }
