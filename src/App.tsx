@@ -16,6 +16,7 @@ function rememberTutorial() {
 }
 
 const REQUIRED_COURSES = new Set([
+  "CPSC 110",
   "CPSC 210",
   "CPSC 213",
   "CPSC 221",
@@ -24,11 +25,11 @@ const REQUIRED_COURSES = new Set([
   "CPSC 320",
 ]);
 
-const RequiredStar = () => (
+const RequiredStar = ({ title = "Required for graduation" }: { title?: string }) => (
   <span
-    title="Required for graduation"
-    aria-label="Required for graduation"
-    style={{ color: "#e9bd50", fontSize: "0.7em", lineHeight: 1, flexShrink: 0 }}
+    className="required-star"
+    title={title}
+    aria-hidden="true"
   >
     {String.fromCharCode(9733)}
   </span>
@@ -551,13 +552,19 @@ function PlannedCourseList({
 }) {
   return (
     <div className="course-list shared-planned-list">
-      {planned.map((code) => (
+      {planned.map((code) => {
+        const required = REQUIRED_COURSES.has(code);
+        return (
         <div className="list-item" key={code}>
           <div className="course-link planned-course-link">
             <i className="status-dot planned" />
             <div className="planned-course-content">
               <div className="planned-course-heading">
-                <button className="planned-course-code" onClick={() => onOpenCourse(code)}><strong><CourseCode code={code} /></strong></button>
+                <button className="planned-course-code" onClick={() => onOpenCourse(code)}
+                  aria-label={required ? `${code}, mandatory course` : undefined}>
+                  {required && <RequiredStar title="Mandatory course" />}
+                  <strong><CourseCode code={code} /></strong>
+                </button>
                 <span className={`planned-readiness ${eligibility[code].state}`}>
                   {eligibility[code].state === "satisfied" ? "Ready to take" : eligibility[code].state === "incomplete" ? (
                     <button className="planned-missing-link" aria-label={`Missing prerequisites for ${code}`}
@@ -584,7 +591,8 @@ function PlannedCourseList({
             <Icon name="x" size={14} />
           </button>
         </div>
-      ))}
+        );
+      })}
       {!planned.length && <div className="empty-state">No planned courses.</div>}
     </div>
   );
@@ -1857,6 +1865,7 @@ function App() {
             {visible.map((code) => {
               const pos = positions[code];
               const nodeStatus = status(code);
+              const required = REQUIRED_COURSES.has(code);
               return (
                 <button
                   key={code}
@@ -1886,10 +1895,11 @@ function App() {
                     event.stopPropagation();
                     focusCourse(code);
                   }}
-                  aria-label={`View ${code}, ${COURSES[code].title}, ${statusLabel(code)}`}
+                  aria-label={`View ${code}, ${COURSES[code].title}, ${statusLabel(code)}${required ? ", required for graduation" : ""}`}
                 >
                   <span className="node-glow" />
                   <strong>
+                    {required && <RequiredStar />}
                     <CourseCode code={code} />
                   </strong>
                 </button>

@@ -1072,6 +1072,12 @@
     opacity 0.3s,
     filter 0.3s;
 }
+.required-star {
+  color: #e9bd50;
+  font-size: 0.7em;
+  line-height: 1;
+  flex-shrink: 0;
+}
 .course-node .node-core {
   position: absolute;
   z-index: 2;
@@ -1099,11 +1105,15 @@
   background: radial-gradient(circle, rgba(76, 143, 232, 0.2), transparent 68%);
 }
 .course-node strong {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   font: 600 12px "Space Grotesk";
   letter-spacing: 0.02em;
   text-shadow: 0 2px 6px #000;
 }
+.course-node:not(.layer-2) .required-star { font-size: 0.85em; }
 .course-node small {
   display: block;
   max-width: 76px;
@@ -1711,7 +1721,12 @@ i.available {
 .shared-planned-list .list-item { height: auto; min-height: 58px; flex: 0 0 auto; }
 .planned-course-content { min-width: 0; flex: 1; }
 .planned-course-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
-.planned-course-code { text-align: left; }
+.planned-course-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  text-align: left;
+}
 .planned-course-code:hover, .planned-readiness button:hover { text-decoration: underline; }
 .planned-readiness { font-size: 11px; line-height: 1.35; font-weight: 400; }
 .planned-readiness.satisfied, .search-compare .planned-readiness.satisfied { color: #8ee6b4; }
