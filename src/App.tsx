@@ -943,6 +943,25 @@ const SEARCH_FILTERS = [
   "Upper-level",
 ];
 
+type ComparisonPair = [string, string];
+
+function SearchPlanButton({ code, completed, planned, addPlan, tourTarget }: {
+  code: string;
+  completed: string[];
+  planned: string[];
+  addPlan: (code: string) => void;
+  tourTarget?: boolean;
+}) {
+  const taken = completed.includes(code);
+  const added = planned.includes(code);
+  return (
+    <button className="sc-plan" data-tour={tourTarget ? "add-plan" : undefined}
+      disabled={taken || added} onClick={() => addPlan(code)}>
+      {taken ? "Taken" : added ? "Already Added" : "+ Add to Plan"}
+    </button>
+  );
+}
+
 function SearchCompare({
   active,
   planned,
@@ -955,8 +974,16 @@ function SearchCompare({
   onAddPlanned,
   onOpenPlannedCourse,
   onOpenPlannedPrerequisites,
+  comparisonSlots,
+  onToggleComparison,
+  onSetComparisonSlot,
+  onViewComparison,
 }: {
   active: boolean;
+  comparisonSlots: string[];
+  onToggleComparison: (code: string) => void;
+  onSetComparisonSlot: (index: number, code: string) => void;
+  onViewComparison: () => void;
   planned: string[];
   completed: string[];
   addPlan: (code: string) => void;
@@ -971,10 +998,9 @@ function SearchCompare({
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<string[]>([]);
   const [sort, setSort] = useState("relevance");
-  const [choices, setChoices] = useState<[string, string]>(["", ""]);
-  const [comparison, setComparison] = useState<[string, string] | null>(null);
+  const [draftSlots, setDraftSlots] = useState<Record<number, string>>({});
+  const comparisonCourses = comparisonSlots.filter(Boolean);
   const [expandedDescriptions, setExpandedDescriptions] = useState<Set<string>>(new Set());
-  const dialog = useRef<HTMLDialogElement>(null);
   const terms = interestTerms(search);
   const matchesFilter = (course: Course, filter: string) => {
     if (filter.startsWith("CPSC "))
@@ -1008,35 +1034,13 @@ function SearchCompare({
     }
     return a.code.localeCompare(b.code, undefined, { numeric: true });
   });
-  useLayoutEffect(() => {
-    if (!active) {
-      setComparison(null);
-      return;
-    }
-    const modal = dialog.current;
-    if (!comparison || !modal) return;
-    modal.showModal();
-    return () => modal.close();
-  }, [active, comparison]);
-  const resolveChoice = (value: string) =>
-    COURSE_LIST.find((c) => c.code.toLowerCase() === value.trim().toLowerCase());
-  const chosen = choices.map(resolveChoice);
+  const updateSlot = (index: number, value: string) => {
+    const code = value.trim().toUpperCase();
+    if (!value || COURSES[code]) onSetComparisonSlot(index, code);
+    setDraftSlots((slots) => ({ ...slots, [index]: value }));
+  };
   const addableExample = results.find((course) => !completed.includes(course.code) && !planned.includes(course.code));
   const exampleCode = (addableExample ?? results[0])?.code;
-  const planButton = (code: string) => (
-    <button
-      className="sc-plan"
-      data-tour={code === addableExample?.code ? "add-plan" : undefined}
-      disabled={completed.includes(code) || planned.includes(code)}
-      onClick={() => addPlan(code)}
-    >
-      {completed.includes(code)
-        ? "Taken"
-        : planned.includes(code)
-          ? "Already Added"
-          : "+ Add to Plan"}
-    </button>
-  );
   return (
     <div className="search-compare">
       <section className="sc-panel sc-search" aria-label="Search courses">
@@ -1083,13 +1087,19 @@ function SearchCompare({
         </div>
         <div className="sc-results">
           {results.map((course) => (
-            <article className={`sc-course${planned.includes(course.code) ? " is-planned" : ""}${completed.includes(course.code) ? " is-completed" : ""}${chosen.some((choice) => choice?.code === course.code) ? " is-compared" : ""}`} key={course.code} data-tour={course.code === exampleCode ? "result" : undefined}>
+            <article className={`sc-course${planned.includes(course.code) ? " is-planned" : ""}${completed.includes(course.code) ? " is-completed" : ""}${comparisonCourses.includes(course.code) ? " is-compared" : ""}`} key={course.code} data-tour={course.code === exampleCode ? "result" : undefined}>
               <div className="sc-course-heading">
                 <h2>
                   <span><button className="sc-course-navigation" data-tour={course.code === exampleCode ? "course-code" : undefined} onClick={() => onSelectCourse(course.code)}><CourseCode code={course.code} /></button></span>
                   <span>{course.title}</span>
                 </h2>
-                {planButton(course.code)}
+                <div className="sc-result-actions">
+                  <SearchPlanButton code={course.code} planned={planned} completed={completed} addPlan={addPlan} tourTarget={course.code === addableExample?.code} />
+                  <button className="sc-plan sc-compare-action" aria-pressed={comparisonCourses.includes(course.code)}
+                    onClick={() => onToggleComparison(course.code)}>
+                    {comparisonCourses.includes(course.code) ? "Remove from Comparison" : "Compare Course"}
+                  </button>
+                </div>
               </div>
               <p
                 id={`description-${course.code.replace(/\s/g, "-")}`}
@@ -1134,18 +1144,19 @@ function SearchCompare({
       <div className="sc-right">
         <section className="sc-panel sc-compare" data-tour="compare">
           <h2>Compare Courses</h2>
-          {choices.map((value, index) => (
-            <label className={`sc-choice${chosen[index] ? " is-selected" : ""}`} key={index}>
+          {[0, 1].map((index) => (
+            <label className={`sc-choice${comparisonSlots[index] ? " is-selected" : ""}`} key={index}>
               Course {index + 1}
               <input
                 list={`compare-options-${index}`}
-                value={value}
+                value={draftSlots[index] ?? comparisonSlots[index] ?? ""}
                 placeholder="Search course code or title"
-                onChange={(e) =>
-                  setChoices((old) =>
-                    index === 0 ? [e.target.value, old[1]] : [old[0], e.target.value],
-                  )
-                }
+                onChange={(event) => updateSlot(index, event.target.value)}
+                onBlur={() => setDraftSlots((slots) => {
+                  const next = { ...slots };
+                  delete next[index];
+                  return next;
+                })}
               />
               <datalist id={`compare-options-${index}`}>
                 {COURSE_LIST.map((c) => (
@@ -1156,14 +1167,9 @@ function SearchCompare({
               </datalist>
             </label>
           ))}
-          <button
-            className="sc-compare-button"
-            disabled={!chosen[0] || !chosen[1] || chosen[0].code === chosen[1].code}
-            onClick={() =>
-              chosen[0] && chosen[1] && setComparison([chosen[0].code, chosen[1].code])
-            }
-          >
-            Compare
+          <p aria-live="polite">{comparisonCourses.length} selected for comparison</p>
+          <button className="sc-compare-button" disabled={comparisonCourses.length < 2} onClick={onViewComparison}>
+            View Comparison
           </button>
         </section>
         <section className="sc-panel sc-planned" data-tour="search-planned">
@@ -1174,111 +1180,160 @@ function SearchCompare({
           <PlannedCourseList planned={planned} completed={completed} onRemove={removePlan} onSelect={onSelectCourse} onOpenCourse={onOpenPlannedCourse} onOpenPrerequisites={onOpenPlannedPrerequisites} eligibility={eligibility} />
         </section>
       </div>
-      {active && comparison && <dialog
-        ref={dialog}
-        className="sc-dialog"
-        onClose={() => setComparison(null)}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            const r = event.currentTarget.getBoundingClientRect();
-            if (
-              event.clientX < r.left ||
-              event.clientX > r.right ||
-              event.clientY < r.top ||
-              event.clientY > r.bottom
-            )
-              setComparison(null);
-          }
-        }}
-      >
-        {comparison && (
-          <>
-            <div className="sc-dialog-heading">
-              <div>
-                <span className="eyebrow">Side by side</span>
-                <h1>Course comparison</h1>
-              </div>
-              <button aria-label="Close comparison" onClick={() => setComparison(null)}>
-                <Icon name="x" />
-              </button>
-            </div>
-            <div className="sc-comparison-grid">
-              {comparison.map((code) => {
-                const course = COURSES[code];
-                return (
-                  <article key={code}>
-                    <h2>
-                      <button className="sc-course-navigation" onClick={() => { setComparison(null); onSelectCourse(code); }}><CourseCode code={code} /></button>
-                    </h2>
-                    <div className="sc-comparison-title">
-                      <h3>{course.title}</h3>
-                    </div>
-                    <dl>
-                      <div className="sc-comparison-section">
-                        <dt>Description</dt>
-                        <dd>{course.description}</dd>
-                      </div>
-                      <div className="sc-comparison-section">
-                        <dt>Main topics</dt>
-                        <dd>
-                          {topicsFor(course).join(" \u00B7 ") ||
-                            "No topic tags identified in catalog text"}
-                        </dd>
-                      </div>
-                      <div className="sc-comparison-section">
-                        <dt>Credits</dt>
-                        <dd>{course.creditsLabel}</dd>
-                      </div>
-                      <div className="sc-comparison-section">
-                        <dt>Prerequisites</dt>
-                        <dd>
-                          <SearchPrerequisiteStatus course={course} evaluation={eligibility[code]} completed={completed} planned={planned} onSelect={(target) => { setComparison(null); onSelectCourse(target); }} />
-                          {eligibility[code].hasHighSchool && (
-                            <p className="sc-footnote">
-                              High school prerequisites are assumed satisfied. Verify that you meet
-                              them.
-                            </p>
-                          )}
-                          {eligibility[code].review && (
-                            <p className="sc-footnote">
-                              Check grade, standing, and permission requirements in the Calendar.
-                            </p>
-                          )}
-                        </dd>
-                      </div>
-                      <div className="sc-comparison-section">
-                        <dt>Corequisites</dt>
-                        <dd>{course.corequisiteText || "None listed"}</dd>
-                      </div>
-                      <div className="sc-comparison-section">
-                        <dt>Degree requirements</dt>
-                        <dd>
-                          {requirementLabels(course).join(" \u00B7 ")}
-                          <p className="sc-footnote">
-                            Credit categories used by your progress report; subject to program
-                            rules.
-                          </p>
-                        </dd>
-                      </div>
-                      <div className="sc-comparison-section">
-                        <dt>Historical averages &amp; instructors</dt>
-                        <dd>
-                          <HistoricalStatistics course={course} />
-                        </dd>
-                      </div>
-                    </dl>
-                    <a href={course.sourceUrl} target="_blank" rel="noreferrer">
-                      Academic Calendar source {"\u2197"}
-                    </a>
-                    {planButton(code)}
-                  </article>
-                );
-              })}
-            </div>
-          </>
-        )}
-      </dialog>}
     </div>
+  );
+}
+
+function ComparisonDialog({ pair, completed, planned, eligibility, addPlan, onClose, onSelectCourse }: {
+  pair: ComparisonPair;
+  completed: string[];
+  planned: string[];
+  eligibility: Record<string, PrerequisiteStatus>;
+  addPlan: (code: string) => void;
+  onClose: () => void;
+  onSelectCourse: (code: string) => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const modal = dialog.current!;
+    modal.showModal();
+    return () => modal.close();
+  }, []);
+
+  return (
+    <dialog ref={dialog} className="sc-dialog" aria-labelledby="comparison-title"
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onClick={(event) => {
+        if (event.target !== event.currentTarget) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right ||
+            event.clientY < rect.top || event.clientY > rect.bottom) onClose();
+      }}>
+      <div className="sc-dialog-heading">
+        <div>
+          <span className="eyebrow">Side by side</span>
+          <h1 id="comparison-title">Course comparison</h1>
+        </div>
+        <button aria-label="Close comparison" onClick={() => onClose()}>
+          <Icon name="x" />
+        </button>
+      </div>
+      <div className="sc-comparison-grid">
+        {pair.map((code) => {
+          const course = COURSES[code];
+          return (
+            <article key={code}>
+              <h2>
+                <button className="sc-course-navigation" onClick={() => { onClose(); onSelectCourse(code); }}><CourseCode code={code} /></button>
+              </h2>
+              <div className="sc-comparison-title">
+                <h3>{course.title}</h3>
+              </div>
+              <dl>
+                <div className="sc-comparison-section">
+                  <dt>Description</dt>
+                  <dd>{course.description}</dd>
+                </div>
+                <div className="sc-comparison-section">
+                  <dt>Main topics</dt>
+                  <dd>
+                    {topicsFor(course).join(" \u00B7 ") ||
+                      "No topic tags identified in catalog text"}
+                  </dd>
+                </div>
+                <div className="sc-comparison-section">
+                  <dt>Credits</dt>
+                  <dd>{course.creditsLabel}</dd>
+                </div>
+                <div className="sc-comparison-section">
+                  <dt>Prerequisites</dt>
+                  <dd>
+                    <SearchPrerequisiteStatus course={course} evaluation={eligibility[code]} completed={completed} planned={planned} onSelect={(target) => { onClose(); onSelectCourse(target); }} />
+                    {eligibility[code].hasHighSchool && (
+                      <p className="sc-footnote">
+                        High school prerequisites are assumed satisfied. Verify that you meet
+                        them.
+                      </p>
+                    )}
+                    {eligibility[code].review && (
+                      <p className="sc-footnote">
+                        Check grade, standing, and permission requirements in the Calendar.
+                      </p>
+                    )}
+                  </dd>
+                </div>
+                <div className="sc-comparison-section">
+                  <dt>Corequisites</dt>
+                  <dd>{course.corequisiteText || "None listed"}</dd>
+                </div>
+                <div className="sc-comparison-section">
+                  <dt>Degree requirements</dt>
+                  <dd>
+                    {requirementLabels(course).join(" \u00B7 ")}
+                    <p className="sc-footnote">
+                      Credit categories used by your progress report; subject to program
+                      rules.
+                    </p>
+                  </dd>
+                </div>
+                <div className="sc-comparison-section">
+                  <dt>Historical averages &amp; instructors</dt>
+                  <dd>
+                    <HistoricalStatistics course={course} />
+                  </dd>
+                </div>
+              </dl>
+              <a href={course.sourceUrl} target="_blank" rel="noreferrer">
+                Academic Calendar source {"\u2197"}
+              </a>
+              <SearchPlanButton code={code} completed={completed} planned={planned} addPlan={addPlan} />
+            </article>
+          );
+        })}
+      </div>
+    </dialog>
+  );
+}
+
+function ComparisonPairPicker({ courses, onClose, onConfirm }: {
+  courses: string[];
+  onClose: () => void;
+  onConfirm: (pair: ComparisonPair) => void;
+}) {
+  const [checked, setChecked] = useState<string[]>([]);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const modal = dialog.current!;
+    modal.showModal();
+    return () => modal.close();
+  }, []);
+
+  return (
+    <dialog ref={dialog} className="taken-dialog comparison-picker" aria-labelledby="comparison-picker-title"
+      onCancel={(event) => { event.preventDefault(); onClose(); }}>
+      <div className="taken-dialog-heading"><h2 id="comparison-picker-title">Choose two courses to compare</h2></div>
+      <div className="taken-checklist">
+        {courses.map((code) => (
+          <label className="taken-checklist-row" key={code}>
+            <input type="checkbox" checked={checked.includes(code)}
+              disabled={checked.length === 2 && !checked.includes(code)}
+              onChange={() => setChecked((items) => items.includes(code)
+                ? items.filter((item) => item !== code)
+                : items.length < 2 ? [...items, code] : items)} />
+            <strong><CourseCode code={code} /></strong>
+            <span>{COURSES[code].title}</span>
+          </label>
+        ))}
+      </div>
+      <footer className="taken-actions">
+        <span aria-live="polite">{checked.length} of 2 courses selected</span>
+        <button type="button" onClick={onClose}>Cancel</button>
+        <button type="button" className="taken-save" disabled={checked.length !== 2}
+          onClick={() => { if (checked.length === 2) onConfirm([checked[0], checked[1]]); }}>
+          View Comparison
+        </button>
+      </footer>
+    </dialog>
   );
 }
 
@@ -1325,12 +1380,36 @@ function App() {
   const [hoveredCourse, setHoveredCourse] = useState<string | null>(null);
   const [takenEditorOpen, setTakenEditorOpen] = useState(false);
   const [plannedEditorOpen, setPlannedEditorOpen] = useState(false);
+  const [comparisonSlots, setComparisonSlots] = useState(["", ""]);
+  const comparisonCourses = comparisonSlots.filter(Boolean);
+  const [comparisonPair, setComparisonPair] = useState<ComparisonPair | null>(null);
+  const [pairPickerOpen, setPairPickerOpen] = useState(false);
+  const toggleComparison = (code: string) => setComparisonSlots((slots) => {
+    const selected = slots.indexOf(code);
+    if (selected !== -1) {
+      return slots.flatMap((course, index) => index !== selected ? [course] : index < 2 ? [""] : []);
+    }
+    const free = slots.indexOf("");
+    return free === -1 ? [...slots, code] : slots.map((course, index) => index === free ? code : course);
+  });
+  const setComparisonSlot = (index: number, code: string) => setComparisonSlots((slots) => {
+    if (code && slots.includes(code)) return slots;
+    return slots.map((course, slot) => slot === index ? code : course);
+  });
+  const viewComparison = () => {
+    if (comparisonCourses.length < 2) return;
+    setSelected(null);
+    if (comparisonCourses.length === 2) setComparisonPair([comparisonCourses[0], comparisonCourses[1]]);
+    else setPairPickerOpen(true);
+  };
   const changeView = (nextView: typeof view) => {
     if (nextView === view) return;
     setSelected(null);
     setHoveredCourse(null);
     setTakenEditorOpen(false);
     setPlannedEditorOpen(false);
+    setPairPickerOpen(false);
+    setComparisonPair(null);
     setView(nextView);
   };
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
@@ -1651,6 +1730,7 @@ function App() {
     );
   }, [completed, planned]);
   const detailEligibility = currentDetails ? eligibility[currentDetails.code] : null;
+  const detailsInComparison = currentDetails !== null && comparisonCourses.includes(currentDetails.code);
   const needsManualReview = Boolean(detailEligibility?.review);
   const isEligible = detailEligibility?.state === "satisfied";
   const satisfiedWithPlan = detailEligibility?.state === "with-plan";
@@ -2111,6 +2191,33 @@ function App() {
                   ? "Added to plan"
                   : "Add to plan"}
             </button>
+            <div className="detail-comparison-actions">
+              <div className="detail-comparison-row">
+                {detailsInComparison && (
+                  <span className="detail-comparison-status">
+                    <Icon name="check" size={14} /> Added to comparison
+                  </span>
+                )}
+                <button
+                  className={detailsInComparison ? "detail-comparison-remove" : "detail-comparison-button"}
+                  aria-label={detailsInComparison ? "Remove from comparison" : undefined}
+                  onClick={() => toggleComparison(currentDetails.code)}
+                >
+                  {!detailsInComparison && <Icon name="compare" size={14} />}
+                  {detailsInComparison ? "Remove" : "Compare Course"}
+                </button>
+              </div>
+              <div className="detail-comparison-row">
+                <span aria-live="polite">
+                  {comparisonCourses.length} {comparisonCourses.length === 1 ? "course" : "courses"} selected
+                </span>
+                {comparisonCourses.length >= 2 && (
+                  <button className="detail-comparison-button" onClick={viewComparison}>
+                    View Comparison
+                  </button>
+                )}
+              </div>
+            </div>
           </article>
         )}
       </section>
@@ -2214,6 +2321,10 @@ function App() {
       <div className="search-view-content" hidden={view !== "search"}>
         <SearchCompare
           active={view === "search"}
+          comparisonSlots={comparisonSlots}
+          onToggleComparison={toggleComparison}
+          onSetComparisonSlot={setComparisonSlot}
+          onViewComparison={viewComparison}
           onAddPlanned={() => setPlannedEditorOpen(true)}
           onOpenPlannedCourse={(code) => openPlannedCourse(code, "summary")}
           onOpenPlannedPrerequisites={(code) => openPlannedCourse(code, "prerequisites")}
@@ -2235,6 +2346,15 @@ function App() {
           removePlan={(code) => setPlanned((items) => items.filter((item) => item !== code))}
         />
       </div>
+      {pairPickerOpen && (
+        <ComparisonPairPicker courses={comparisonCourses} onClose={() => setPairPickerOpen(false)}
+          onConfirm={(pair) => { setPairPickerOpen(false); setComparisonPair(pair); }} />
+      )}
+      {comparisonPair && (
+        <ComparisonDialog pair={comparisonPair} completed={completed} planned={planned} eligibility={eligibility}
+          addPlan={addPlan} onClose={() => setComparisonPair(null)}
+          onSelectCourse={(code) => { changeView("constellation"); focusCourse(code, false); }} />
+      )}
       {tutorialOpen && (
         <TutorialOverlay
           view={view}
