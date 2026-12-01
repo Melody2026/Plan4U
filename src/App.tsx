@@ -940,8 +940,18 @@ function SearchCompare({
       terms.every((term) => searchText(course).includes(term)) &&
       (!filters.length || filters.some((filter) => matchesFilter(course, filter))),
   ).sort((a, b) => {
+    const byCode = () => a.code.localeCompare(b.code, undefined, { numeric: true });
+    if (sort === "code-desc") return -byCode();
     if (sort === "title") return a.title.localeCompare(b.title);
     if (sort === "credits") return a.credits - b.credits || a.code.localeCompare(b.code);
+    if (sort === "credits-desc") return b.credits - a.credits || byCode();
+    if (sort === "grade-desc" || sort === "grade-asc") {
+      const first = a.averageGrade;
+      const second = b.averageGrade;
+      if (first == null) return second == null ? byCode() : 1;
+      if (second == null) return -1;
+      return (sort === "grade-desc" ? second - first : first - second) || byCode();
+    }
     if (sort === "relevance" && search.trim()) {
       const score = (c: Course) =>
         terms.reduce(
@@ -956,7 +966,7 @@ function SearchCompare({
         );
       return score(b) - score(a) || a.code.localeCompare(b.code);
     }
-    return a.code.localeCompare(b.code, undefined, { numeric: true });
+    return byCode();
   });
   const addableExample = results.find((course) => !completed.includes(course.code) && !planned.includes(course.code));
   const exampleCode = (addableExample ?? results[0])?.code;
@@ -998,9 +1008,13 @@ function SearchCompare({
             Sort by{" "}
             <select value={sort} onChange={(e) => setSort(e.target.value)}>
               <option value="relevance">Relevance</option>
-              <option value="code">Course code</option>
+              <option value="code">Course code: A–Z</option>
+              <option value="code-desc">Course code: Z–A</option>
               <option value="title">Title</option>
-              <option value="credits">Credits</option>
+              <option value="credits-desc">Credits: High to Low</option>
+              <option value="credits">Credits: Low to High</option>
+              <option value="grade-desc">Average grade: High to Low</option>
+              <option value="grade-asc">Average grade: Low to High</option>
             </select>
           </label>
         </div>
