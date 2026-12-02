@@ -1018,6 +1018,14 @@ function SearchCompare({
   ).sort((a, b) => {
     if (sort === "title") return a.title.localeCompare(b.title);
     if (sort === "credits") return a.credits - b.credits || a.code.localeCompare(b.code);
+    if (sort === "average-desc") {
+      const first = a.averageGrade;
+      const second = b.averageGrade;
+      if (first == null && second != null) return 1;
+      if (second == null && first != null) return -1;
+      return (first != null && second != null ? second - first : 0) ||
+        a.code.localeCompare(b.code, undefined, { numeric: true });
+    }
     if (sort === "relevance" && search.trim()) {
       const score = (c: Course) =>
         terms.reduce(
@@ -1082,6 +1090,7 @@ function SearchCompare({
               <option value="code">Course code</option>
               <option value="title">Title</option>
               <option value="credits">Credits</option>
+              <option value="average-desc">Average (High to Low)</option>
             </select>
           </label>
         </div>
