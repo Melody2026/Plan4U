@@ -1337,6 +1337,7 @@ function ComparisonPairPicker({ courses, onClose, onConfirm }: {
   );
 }
 
+
 function App() {
   const [tutorialOpen, setTutorialOpen] = useState(() => {
     try {
@@ -1352,14 +1353,14 @@ function App() {
   const [history, setHistory] = useState<
     { code: string; pan: MapPoint; zoom: number; positions: Record<string, MapPoint> }[]
   >([]);
-  const [popup, setPopup] = useState<{ code: string; mode: "default" | "summary" | "prerequisites" } | null>(null);
+  const [popup, setPopup] = useState<{ code: string; mode: "default" | "summary" | "prerequisites" | "tutorial" } | null>(null);
   const selected = popup?.code ?? null;
   const setSelected = (code: string | null) => setPopup(code ? { code, mode: "default" } : null);
   const prerequisiteDetailsRef = useRef<HTMLDetailsElement>(null);
   const scrolledPopup = useRef<typeof popup>(null);
   const courseDetailsRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (!selected) return;
+    if (!selected || tutorialOpen) return;
     const dismissOutside = (event: MouseEvent) => {
       if (event.target instanceof Node && !courseDetailsRef.current?.contains(event.target)) {
         setSelected(null);
@@ -1376,7 +1377,7 @@ function App() {
       document.removeEventListener("click", dismissOutside, true);
       document.removeEventListener("keydown", dismissOnEscape, true);
     };
-  }, [selected]);
+  }, [selected, tutorialOpen]);
   const [hoveredCourse, setHoveredCourse] = useState<string | null>(null);
   const [takenEditorOpen, setTakenEditorOpen] = useState(false);
   const [plannedEditorOpen, setPlannedEditorOpen] = useState(false);
@@ -2069,6 +2070,7 @@ function App() {
           <article
             ref={courseDetailsRef}
             className="detail-card glass-panel"
+            data-tour="course-details"
             aria-label="Course information"
             style={{
               position: "absolute",
@@ -2361,6 +2363,8 @@ function App() {
           onViewChange={changeView}
           onComplete={rememberTutorial}
           onDismiss={dismissTutorial}
+          onCourseDetailsPreview={(visible) => setPopup((current) =>
+            visible ? { code: center, mode: "tutorial" } : current?.mode === "tutorial" ? null : current)}
         />
       )}
     </main>

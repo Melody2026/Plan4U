@@ -16,10 +16,10 @@ export const tourSteps = [
       "Click a surrounding course to bring it into the centre and explore its own connections.",
   },
   {
-    target: "center",
-    title: "View Course Details",
+    target: "course-details",
+    title: "Explore and Compare Courses",
     description:
-      "Click the central course to view its description, prerequisite requirements, historical grade average, and instructor information.",
+      "Click the centred course to view its details, prerequisites, and historical average. You can add the course to your plan or select it for comparison. Select at least two courses to view a side-by-side comparison. If you select more than two, you can choose which pair to compare.",
   },
   {
     target: "legend",
@@ -100,6 +100,6 @@ export const tourSteps = [
     target: "compare",
     title: "Compare Courses",
     description:
-      "Select two courses to compare their information side by side and decide which better suits your academic goals.",
+      "Courses selected in either interface are shared. View two courses side by side, or choose a pair if you have selected more than two.",
   },
 ];

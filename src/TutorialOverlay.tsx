@@ -141,6 +141,7 @@ function useSpotlight(
     if (!app || !content) return;
 
     const addPlanStep = step.target === "add-plan";
+    const courseDetailsStep = step.target === "course-details";
     const selector =
       step.target === "neighborhood"
         ? '[data-tour="center"], [data-tour="neighbor"]'
@@ -212,6 +213,19 @@ function useSpotlight(
       }
 
       const primary = targets[0];
+      if (courseDetailsStep && primary && !scrolled &&
+          getComputedStyle(primary).visibility === "visible") {
+        const plan = primary.querySelector(".plan-button");
+        const comparison = primary.querySelector(".detail-comparison-actions");
+        if (plan && comparison) {
+          const viewportTop = primary.getBoundingClientRect().top + primary.clientTop;
+          const bottom = comparison.getBoundingClientRect().bottom - viewportTop;
+          const top = plan.getBoundingClientRect().top - viewportTop;
+          const offset = bottom - primary.clientHeight + 8;
+          if (offset > 0) primary.scrollTop += Math.min(offset, Math.max(0, top - 8));
+          scrolled = true;
+        }
+      }
       if (
         resultStep &&
         !scrolled &&
@@ -464,11 +478,13 @@ export function TutorialOverlay({
   onViewChange,
   onComplete,
   onDismiss,
+  onCourseDetailsPreview,
 }: {
   view: View;
   onViewChange: (view: View) => void;
   onComplete: () => void;
   onDismiss: () => void;
+  onCourseDetailsPreview: (visible: boolean) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const startingView = useRef(view);
@@ -512,11 +528,13 @@ export function TutorialOverlay({
       restoreResults();
       onViewChange(nextView);
     }
+    onCourseDetailsPreview(typeof next === "number" && tourSteps[next]?.target === "course-details");
     if (next === "complete") onComplete();
     setScreen(next);
   };
   const dismiss = () => {
     restoreResults();
+    onCourseDetailsPreview(false);
     if (screen !== "complete" && view !== startingView.current) onViewChange(startingView.current);
     onDismiss();
   };
