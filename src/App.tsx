@@ -1338,6 +1338,63 @@ function ComparisonPairPicker({ courses, onClose, onConfirm }: {
 }
 
 
+const legendDefinitions = [
+  ["satisfied", "Prerequisites satisfied (with plan)", "Completed or planned courses meet at least one prerequisite pathway."],
+  ["completed", "Completed", "Courses you have already taken."],
+  ["planned", "Planned", "Courses you intend to take."],
+  ["available", "Other courses", "Courses not covered by the above categories."],
+  ["required", "Required for graduation", "Mandatory courses for your degree."],
+  ["prerequisite", "Prerequisite", "A course required before or alongside another course under an applicable pathway."],
+  ["dependent", "Dependent course", "A course that lists the selected course as a prerequisite or corequisite, possibly as an alternative."],
+] as const;
+
+function LegendHelp() {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const position = () => {
+    const anchor = trigger.current?.getBoundingClientRect();
+    const popover = panel.current;
+    if (!anchor || !popover) return;
+    const viewport = document.documentElement;
+    popover.style.right = `${viewport.clientWidth - anchor.right}px`;
+    popover.style.bottom = `${viewport.clientHeight - anchor.top + 7}px`;
+    popover.style.setProperty("--legend-help-max-height", `${Math.max(0, anchor.top - 19)}px`);
+    popover.style.setProperty("--legend-help-max-width", `${Math.max(0, anchor.right - 12)}px`);
+  };
+  useEffect(() => {
+    window.addEventListener("resize", position);
+    return () => window.removeEventListener("resize", position);
+  }, []);
+
+  return (
+    <>
+      <button ref={trigger} type="button" className="legend-help-button" popoverTarget="legend-definitions"
+        aria-label="Understanding the legend" title="Understanding the legend" onClick={position}>?</button>
+      <div ref={panel} id="legend-definitions" className="legend-help-panel glass-panel" popover="auto"
+        role="region" aria-labelledby="legend-definitions-heading">
+        <div className="legend-help-content">
+          <h2 id="legend-definitions-heading">Understanding the legend</h2>
+          <dl>
+            {legendDefinitions.map(([symbol, label, definition]) => (
+              <div key={symbol}>
+                <dt>
+                  <span className="legend-help-symbol" aria-hidden="true">
+                    {symbol === "required" ? <RequiredStar /> : symbol === "prerequisite" || symbol === "dependent"
+                      ? <span className={`legend-help-arrow ${symbol}`}>→</span>
+                      : <i className={`status-dot ${symbol}`} />}
+                  </span>
+                  {label}
+                </dt>
+                <dd>{definition}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </div>
+    </>
+  );
+}
+
 function App() {
   const [tutorialOpen, setTutorialOpen] = useState(() => {
     try {
@@ -2031,6 +2088,7 @@ function App() {
         </div>
 
         <div className="map-footer-controls">
+          <div className="legend-anchor">
           <div className="legend glass-panel" data-tour="legend">
             <span>
               <i className="satisfied" />
@@ -2063,6 +2121,8 @@ function App() {
                   </span>{" "}
                   Dependent course
                 </span>
+          </div>
+            {view === "constellation" && <LegendHelp />}
           </div>
         </div>
 

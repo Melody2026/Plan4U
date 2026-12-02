@@ -1329,7 +1329,7 @@
 .legend {
   display: flex;
   justify-self: start;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   width: 100%;
@@ -2562,15 +2562,31 @@ i.available {
   position: fixed;
   inset: auto;
   margin: 0;
-  width: min(345px, calc(100vw - 24px));
-  padding: 12px 14px;
+  width: min(320px, var(--legend-help-max-width, 320px));
   border-radius: 9px;
-  overflow: auto;
+  overflow: visible;
   pointer-events: auto;
   background: #0d1522;
   color: var(--text-secondary, #e8e6e3);
   font-size: 12px;
   line-height: 1.4;
+}
+.legend-help-panel::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+  rotate: 45deg;
+  background: inherit;
+  border-right: 1px solid #34445e;
+  border-bottom: 1px solid #34445e;
+}
+.legend-help-content {
+  max-height: var(--legend-help-max-height, 300px);
+  overflow: auto;
+  padding: 10px 12px;
 }
 .legend-help-panel h2 { margin: 0 0 8px; color: #fff; font-size: 14px; font-weight: 600; }
 .legend-help-panel dl { display: grid; gap: 6px; }
